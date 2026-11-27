@@ -7,8 +7,17 @@ Sandbox voxel em primeira pessoa que roda inteiro no navegador, num único arqui
 - Mundos infinitos com biomas, cavernas, rios, vilas, templos e minas
 - Sobrevivência, Criativo e Aventura; mais de 260 itens com receitas
 - Clima, agricultura, criação de animais, aldeões com trocas, mapa do mundo
-- **Multijogador online** com até 8 pessoas, pelo Firebase (v3.2)
+- **Multijogador online** com até 8 pessoas, pelo Firebase
+- **Skins do Minecraft** (PNG 64×64 ou 64×32) e **conta com Google** (nome único, skin na conta) — v3.3
+- **Comandos** no chat: `/gamemode c`, `/give @s diamond 64`, `/tp`, `/time set night`, `/weather`, `/summon`, `/fill`… (`/help`)
 - Os mundos ficam salvos no próprio navegador (e podem ser exportados em arquivo)
+
+## Comandos
+
+Abra o chat com **T**, **Enter** ou **/** (no celular, 💬) e digite. Sugestões aparecem enquanto digita
+(**Tab** completa, **↑/↓** repete comandos anteriores). Itens aceitam o id do Minecraft (`diamond`,
+`minecraft:oak_planks`) ou o nome em português sem acento (`picareta_de_ferro`). Na sala, só o anfitrião
+usa os comandos que mudam o jogo, e pode mirar nos amigos (`/give Beto emerald 5`, `@a`, `@s`, `@r`).
 
 ## Jogar com amigos
 

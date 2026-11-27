@@ -69,11 +69,15 @@
   .chat-line.sys { color: #ffe94a; font-style: italic; }
   #chatBox { position: fixed; left: 8px; right: 8px; bottom: calc(var(--slot) + 30px); display: flex; gap: 6px; z-index: 13; pointer-events: auto; }
   #chatBox[hidden] { display: none; }
+  #cmdHints { position: fixed; left: 8px; right: 8px; bottom: calc(var(--slot) + 74px); display: flex; flex-wrap: wrap; gap: 4px; z-index: 13; pointer-events: auto; }
+  #cmdHints[hidden] { display: none; } body.mobile #cmdHints { top: 52px; bottom: auto; }
+  .cmd-hint { padding: 4px 8px; font: 700 13px ui-monospace, monospace; color: #ffe94a; background: rgba(0,0,0,.8); border: 1px solid #777; cursor: pointer; }
+  .chat-line.cmd-ok { color: #e8e8e8; font-style: normal; } .chat-line.cmd-err { color: #ff7a6b; font-style: normal; }
   #chatInput { flex: 1; min-width: 0; padding: 8px 10px; font: 600 15px system-ui, sans-serif; color: #fff; background: rgba(0,0,0,.75); border: 2px solid #aaa; outline: none; }
   #chatBox .btn { margin: 0; width: auto; }
   body.mobile #chatLog { bottom: auto; top: 54px; width: min(420px, 55vw); } body.mobile .chat-line { font-size: 11px; }
   body.mobile #chatBox { top: 8px; bottom: auto; }
-  #btnChat { display: none; right: 238px; top: 8px; } body.net #btnChat { display: flex; } body:not(.hasmap) #btnChat { right: 192px; }
+  #btnChat { display: flex; right: 238px; top: 8px; } body:not(.hasmap) #btnChat { right: 192px; }
   #roomPanel { margin: 6px 0; padding: 8px; background: rgba(0,0,0,.35); border: 2px solid #555; text-align: left; }
   #roomPanel[hidden] { display: none; }
   .room-code { font: 700 15px system-ui, sans-serif; margin-bottom: 4px; } .room-code b { font: 900 22px ui-monospace, monospace; letter-spacing: 3px; color: #ffe94a; }
@@ -81,6 +85,11 @@
   .room-pl i { width: 12px; height: 12px; box-shadow: 0 0 0 1px #000; } .room-pl span { flex: 1; } .room-pl .btn { width: auto; margin: 0; padding: 2px 8px; }
   #roomLink { overflow-wrap: anywhere; }
   .note.err, #mpStatus.err { color: #ff8080; }
+  .skin-row { display: flex; gap: 12px; align-items: center; justify-content: center; flex-wrap: wrap; margin: 8px 0; }
+  #skinPreview { background: rgba(0,0,0,.35); border: 2px solid #555; image-rendering: pixelated; max-width: 100%; }
+  .skin-btns { display: flex; flex-direction: column; min-width: 190px; } .skin-btns .btn { margin: 3px 0; }
+  .prof-acct { text-align: left; padding: 6px 8px; background: rgba(0,0,0,.3); border: 2px solid #555; }
+  #skinStatus.err, #acctStatus.err { color: #ff8a7a; }
   .mp-join { text-align: left; } .mp-colors { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
   .mp-color { width: 28px; height: 28px; border: 2px solid #000; cursor: pointer; box-shadow: inset 2px 2px 0 rgba(255,255,255,.3); }
   .mp-color.on { outline: 3px solid #fff; }
@@ -505,7 +514,8 @@
   <div id="heldInfo" hidden></div>
   <div id="captions" aria-live="polite"></div>
   <div id="chatLog" aria-live="polite"></div>
-  <div id="chatBox" hidden><input id="chatInput" maxlength="120" autocomplete="off" placeholder="Mensagem para a sala… (Enter envia, Esc fecha)" /><button class="btn small" id="chatSend" data-nolock>Enviar</button></div>
+  <div id="cmdHints" hidden></div>
+  <div id="chatBox" hidden><input id="chatInput" maxlength="120" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Mensagem ou comando (/help)… Enter envia, Esc fecha" /><button class="btn small" id="chatSend" data-nolock>Enviar</button></div>
   <div id="spyFx"></div>
   <div id="lookHint"></div>
   <div id="sleepFx"></div>
@@ -630,12 +640,13 @@
       <button class="btn big" id="continueBtn" data-nolock hidden>Continuar</button>
       <button class="btn big" id="worldsBtn" data-nolock>Um jogador</button>
       <button class="btn big" id="mpBtn" data-nolock>Multijogador</button>
+      <button class="btn big" id="profileBtn" data-nolock>Perfil e skin</button>
       <div class="grid2">
         <button class="btn" id="optionsBtn" data-nolock>Opções…</button>
         <button class="btn" id="titleModeBtn" data-nolock>Controles: computador</button>
       </div>
       <p class="note" id="storageNote"></p>
-      <p class="note ver">Voxelia v3.2</p>
+      <p class="note ver">Voxelia v3.3</p>
       <input type="file" id="importFile" accept=".json,application/json" hidden />
     </div>
     <div id="newWorldForm" hidden>
@@ -687,6 +698,25 @@
         <button class="btn" id="mpImportBtn" data-nolock>Importar mundo de um amigo</button>
       </div>
       <button class="btn" id="mpBackBtn" data-nolock>Voltar</button>
+    </div>
+    <div id="profileScreen" hidden>
+      <h2 class="scr-title">Perfil e skin</h2>
+      <div class="prof-acct">
+        <p class="note" id="acctStatus">Você joga como convidado. Entre com o Google para guardar seu nome e sua skin na conta.</p>
+        <div class="grid2"><button class="btn" id="acctLoginBtn" data-nolock>Entrar com Google</button><button class="btn" id="acctLogoutBtn" data-nolock hidden>Sair da conta</button></div>
+        <label class="field" id="acctNameRow" hidden>Nome de jogador <span class="row"><input id="acctName" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="3 a 16: letras, números ou _" /><button class="btn small" id="acctNameBtn" data-nolock>Salvar</button></span></label>
+      </div>
+      <div class="skin-row">
+        <canvas id="skinPreview" width="220" height="190"></canvas>
+        <div class="skin-btns">
+          <button class="btn" id="skinPickBtn" data-nolock>Escolher skin…</button>
+          <button class="btn" id="skinArmsBtn" data-nolock>Braços: largos (Steve)</button>
+          <button class="btn" id="skinResetBtn" data-nolock>Usar a skin padrão</button>
+        </div>
+      </div>
+      <p class="note" id="skinStatus"></p>
+      <input type="file" id="skinFile" accept="image/png,image/jpeg,image/webp,image/*" hidden />
+      <button class="btn" id="profileBackBtn" data-nolock>Voltar</button>
     </div>
     <div id="optionsScreen" hidden>
       <h2 class="scr-title">Opções</h2>
@@ -943,6 +973,15 @@
 //        amigos + login anônimo; funciona em redes que bloqueiam a conexão direta. Mensagens juntadas a
 //        cada 25 ms, dados binários em base64, sessão por entrada (recados velhos são ignorados), a sala
 //        some sozinha se o anfitrião cair. Se o Firebase falhar, o jogo usa a conexão direta (PeerJS).
+//  v3.3  Skins no formato do Minecraft (PNG/JPG 64×64, 64×32 ou múltiplos; 2ª camada; braços finos;
+//        braço e perna esquerdos próprios), tela "Perfil e skin", skins vistas pelos amigos. Conta com
+//        Google (nome de jogador único, skin na conta, id fixo para o anfitrião guardar o inventário).
+//        Comandos no chat também sozinho: /gamemode /give /tp /time /weather /kill /clear /effect /xp
+//        /summon /setblock /fill /seed /spawnpoint /setworldspawn /gamerule /say /me /list /help, com
+//        sugestões (Tab) e histórico (↑↓); o anfitrião aplica nos amigos. Gelo escorrega, correnteza
+//        empurra, nado rápido segue a mira. Água sem ondas na geometria (laterais desalinhadas) e com
+//        textura correndo. Minérios 2 a 5 vezes mais comuns; montanhas com camadas de rocha e veios de
+//        carvão, ferro, cobre, ouro e esmeralda acima do nível do mar.
 // =====================================================================
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status');
@@ -982,7 +1021,7 @@ document.querySelectorAll('.device').forEach((btn) => {
     modeListeners.forEach((fn) => fn(controlMode));
   });
 });
-const SPLASHES = ['Jogue com amigos online!', 'Agora com vilas!', 'Plante, colha, crie!', 'Chuva, neve e trovões!', 'Templos escondidos!', 'Com mapa do mundo!', 'Mais de 260 itens!',
+const SPLASHES = ['Agora com skins!', 'Digite /help!', 'Montanhas cheias de minério!', 'Jogue com amigos online!', 'Agora com vilas!', 'Plante, colha, crie!', 'Chuva, neve e trovões!', 'Templos escondidos!', 'Com mapa do mundo!', 'Mais de 260 itens!',
   'Aldeões negociam!', 'Feito em um só arquivo!', '100% pixels!', 'Cave fundo!', 'Construa sem limites!', 'Tochas acendem a noite!'];   // V3
 $('splash').textContent = SPLASHES[Math.floor(Math.random() * SPLASHES.length)];
 // U11: logotipo em pixel art: cada "pixel" das letras é um bloco de pedra com brilho, sombra e relevo
@@ -2344,6 +2383,13 @@ function generateChunk2(cx, cz) {
     else if (b === B_JUNGLE) top = patch > 0.45 ? MOSS : GRASS;
     else if (b === B_SWAMP) { top = patch > 0.35 ? MUD : GRASS; }
     if (h >= SNOW_LINE && slope < 3 && (top === GRASS || top === PODZOL || top === GRASS_SNOW)) top = SNOW;   // picos nevados
+    const mtn = (b === B_MOUNTAINS || b === B_ROCKY || b === B_SNOWY) && h > SEA + 8;                       // V3.3: camadas de rocha nas montanhas
+    const wave = mtn ? GEN.nSoil.noise(x / 37 + 90, z / 37) * 2.6 : 0, reg = (Math.floor(x / 80) * 31 + Math.floor(z / 80)) | 0;
+    const strata = (y) => {
+      if (y <= SEA + 2) return STONE;
+      const r = hash2(Math.floor((y + wave) / 3) * 7 + 3, reg, seed + 555);
+      return r < 0.11 ? ANDESITE : r < 0.19 ? GRANITE : r < 0.26 ? LIMESTONE : r < 0.29 ? DEEPSLATE : STONE;
+    };
     for (let y = 0; y <= h; y++) {
       let bl = y <= deep ? DEEPSLATE : STONE;
       if (y === 0) bl = BEDROCK;
@@ -2351,11 +2397,12 @@ function generateChunk2(cx, cz) {
       else if (y === h) bl = top;
       else if (y > h - depth) bl = sub;
       else if (y > h - depth - ss) bl = SANDSTONE;
+      if (mtn && bl === STONE) bl = strata(y);
       world[vIdx(x, y, z)] = bl;
     }
   }
   for (let sz = cz - 1; sz <= cz + 1; sz++) for (let sx = cx - 1; sx <= cx + 1; sx++) subsoilInto2(sx, sz, cx, cz);
-  for (let sz = cz - 1; sz <= cz + 1; sz++) for (let sx = cx - 1; sx <= cx + 1; sx++) { deepInto(sx, sz, cx, cz, false); v3DeepInto(sx, sz, cx, cz); }   // U11 · V3
+  for (let sz = cz - 1; sz <= cz + 1; sz++) for (let sx = cx - 1; sx <= cx + 1; sx++) { deepInto(sx, sz, cx, cz, false); v3DeepInto(sx, sz, cx, cz); v33OresInto(sx, sz, cx, cz); }   // U11 · V3 · V3.3
   cavesInto(cx, cz, (dx, dz) => cacheH[ci(x0 + dx, z0 + dz)]);
   treesInto2(cx, cz);
   structuresInto2(cx, cz);
@@ -2364,6 +2411,40 @@ function generateChunk2(cx, cz) {
   floraInto2(cx, cz);
   if (typeof waterInto2 === 'function') waterInto2(cx, cz);
   reedsInto(cx, cz);                                     // V3
+}
+// V3.3: mais minérios em todo lugar e veios dentro das montanhas (acima do nível do mar, aparecem nos paredões)
+const ORE_HOST = new Set([STONE, DEEPSLATE]);
+function v33OresInto(sx, sz, cx, cz) {
+  const rng = chunkRng(sx, sz, 7555), bx = sx * CHUNK, bz = sz * CHUNK;
+  if (ORE_HOST.size === 2) for (const r of [ANDESITE, GRANITE, LIMESTONE]) ORE_HOST.add(r);
+  const put = (x, y, z, type) => {
+    if ((x >> 4) !== cx || (z >> 4) !== cz || y <= 0 || y >= WY) return;
+    const i = vIdx(x, y, z);
+    if (ORE_HOST.has(world[i])) world[i] = type;
+  };
+  const vein = (type, a, b, y0, y1) => {
+    let x = bx + Math.floor(rng() * CHUNK), z = bz + Math.floor(rng() * CHUNK);
+    const top = Math.min(y1, cachedH(x, z) - 1);
+    if (top <= y0) return;
+    let y = Math.floor(y0 + rng() * (top - y0));
+    const n = a + Math.floor(rng() * (b - a + 1));
+    for (let k = 0; k < n; k++) { put(x, y, z, type); const d = Math.floor(rng() * 6); if (d === 0) x++; else if (d === 1) x--; else if (d === 2) z++; else if (d === 3) z--; else if (d === 4) y++; else y--; }
+  };
+  const hc = cachedH(bx + 8, bz + 8), high = hc > SEA + 14;
+  for (let k = 0; k < 3; k++) vein(COAL, 5, 12, 4, 62);
+  for (let k = 0; k < 2; k++) vein(IRON, 4, 8, 2, 42);
+  vein(COPPER, 5, 10, 10, 52); if (rng() < 0.5) vein(COPPER, 5, 10, 10, 52);
+  if (rng() < 0.55) vein(GOLD, 4, 7, 2, 24);
+  if (rng() < 0.4) vein(DIAMOND_ORE, 3, 7, 2, 14);
+  if (rng() < 0.45) vein(LAPIS_ORE, 4, 7, 4, 30);
+  if (rng() < 0.55) vein(CINNABAR_ORE, 4, 8, 2, 16);
+  if (high) {                                                     // montanhas: carvão, ferro, cobre e esmeralda lá em cima
+    for (let k = 0; k < 4; k++) vein(COAL, 5, 12, SEA + 4, 63);
+    for (let k = 0; k < 3; k++) vein(IRON, 4, 8, SEA, 60);
+    vein(COPPER, 5, 10, SEA + 2, 60);
+    if (rng() < 0.35) vein(GOLD, 3, 6, SEA, 50);
+    for (let k = 0; k < 3; k++) if (rng() < 0.6) { const x = bx + Math.floor(rng() * CHUNK), z = bz + Math.floor(rng() * CHUNK); put(x, SEA + 8 + Math.floor(rng() * Math.max(1, cachedH(x, z) - SEA - 9)), z, EMERALD_ORE); }
+  }
 }
 // Bolsões e minérios (v2): quantidade conforme o bioma do chunk de origem; também dentro da ardósia profunda
 function subsoilInto2(sx, sz, cx, cz) {
@@ -5044,8 +5125,8 @@ const SKIN_RECTS = {};
   };
   const faceSize = (d, f) => (f === 0 || f === 1) ? [d[2], d[1]] : (f === 2 || f === 3) ? [d[0], d[2]] : [d[0], d[1]];
   let cx = 0, cy = 0, rowH = 0;
-  for (const name of ['head', 'body', 'arm', 'leg']) {
-    const part = parts[name];
+  for (const name of ['head', 'body', 'arm', 'leg', 'armL', 'legL']) {            // V3.3: lados esquerdos próprios (skins)
+    const part = parts[name] || parts[name.slice(0, 3)];
     SKIN_RECTS[name] = [];
     for (let f = 0; f < 6; f++) {
       const [w, h] = faceSize(part.dims, f);
@@ -5174,9 +5255,10 @@ const waterMat = patchVoxelLighting(new THREE.MeshLambertMaterial({ map: waterTe
     shader.uniforms.uRefl = WATER_U.uRefl;
     shader.vertexShader = shader.vertexShader
       .replace('varying vec3 vLight;', 'varying vec3 vLight;\nuniform float uTime;')
-      .replace('vLight = aLight;', 'vLight = aLight;\nif (normal.y > 0.5) transformed.y += sin(position.x * 1.7 + uTime * 1.9) * 0.035 + cos(position.z * 1.3 + uTime * 1.4) * 0.035 - 0.06;');
+      .replace('vLight = aLight;', 'vLight = aLight;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('uniform float uMinLight;', 'uniform float uMinLight;\nuniform vec3 uRefl;')
+      .replace('uniform float uMinLight;', 'uniform float uMinLight;\nuniform vec3 uRefl;\nuniform float uTime;')
+      .replace('#include <map_fragment>', 'vec4 wA = texture2D(map, vMapUv + vec2(uTime * 0.045, uTime * 0.03));\nvec4 wB = texture2D(map, vMapUv * 0.73 + vec2(-uTime * 0.03, uTime * 0.05));\ndiffuseColor *= vec4(mix(wA.rgb, wB.rgb, 0.5) * (0.96 + 0.08 * wA.r * wB.r), 1.0);')
       .replace('#include <opaque_fragment>', WATER_FRESNEL + '\n#include <opaque_fragment>');
   };
   waterMat.customProgramCacheKey = () => 'voxel-water';
@@ -5460,6 +5542,7 @@ function updateStreaming(budgetMs) {
   return true;
 }
 function resetWorldMemory() {
+  if (typeof gameRules === 'object') Object.assign(gameRules, { doDaylightCycle: true, doWeatherCycle: true, doMobSpawning: true });   // V3.3
   for (let s = 0; s < SLOTS; s++) unloadSlot(s);
   clearSlots();
   rebuildQueue.clear();
@@ -5772,7 +5855,7 @@ const skinTex = pixelTex(skinCanvas);
 const PXU = 1.8 / 32;   // 1 pixel da pele em unidades do mundo
 function skinBox(part) {
   const rects = SKIN_RECTS[part];
-  const dims = { head: [8, 8, 8], body: [8, 12, 4], arm: [4, 12, 4], leg: [4, 12, 4] }[part];
+  const dims = { head: [8, 8, 8], body: [8, 12, 4], arm: [4, 12, 4], leg: [4, 12, 4], armL: [4, 12, 4], legL: [4, 12, 4] }[part];
   const g = new THREE.BoxGeometry(dims[0] * PXU, dims[1] * PXU, dims[2] * PXU);
   const uvAttr = g.attributes.uv;
   for (let f = 0; f < 6; f++) {
@@ -5820,9 +5903,9 @@ function limb(part, pivotX, pivotY, offY) {
   model.add(pivot);
   return pivot;
 }
-const mLegR = limb('leg', 2, 12, -6), mLegL = limb('leg', -2, 12, -6);
+const mLegR = limb('leg', 2, 12, -6), mLegL = limb('legL', -2, 12, -6);
 const mBody = limb('body', 0, 18, 0);
-const mArmR = limb('arm', 6, 22, -4), mArmL = limb('arm', -6, 22, -4);
+const mArmR = limb('arm', 6, 22, -4), mArmL = limb('armL', -6, 22, -4);
 const mHead = limb('head', 0, 24, 4);
 // U11: armadura no personagem (caixas um pouco maiores que a pele, cor do material)
 const armorMats = [0, 1, 2, 3].map(() => patchVoxelLighting(new THREE.MeshLambertMaterial({ color: 0xffffff }), false));
@@ -6362,10 +6445,10 @@ function drawPaperdoll() {
   const by = dollYaw * 0.35, cb = Math.cos(by), sb = Math.sin(by);
   // pernas, tronco e braços (giram pouco)
   const bodyW = 8 * S * cb, sideW = 4 * S * Math.abs(sb), bx = cx - bodyW / 2 + (sb > 0 ? -sideW / 2 : sideW / 2);
-  part('leg', 5, bx, top + 20 * S, bodyW / 2, 12 * S); part('leg', 5, bx + bodyW / 2, top + 20 * S, bodyW / 2, 12 * S);
+  part('leg', 5, bx, top + 20 * S, bodyW / 2, 12 * S); part('legL', 5, bx + bodyW / 2, top + 20 * S, bodyW / 2, 12 * S);
   part('body', 5, bx, top + 8 * S, bodyW, 12 * S);
   if (sideW > 0.5) part('body', sb > 0 ? 1 : 0, sb > 0 ? bx - sideW : bx + bodyW, top + 8 * S, sideW, 12 * S);
-  part('arm', 5, bx - 4 * S * cb, top + 8 * S, 4 * S * cb, 12 * S); part('arm', 5, bx + bodyW, top + 8 * S, 4 * S * cb, 12 * S);
+  part('arm', 5, bx - 4 * S * cb, top + 8 * S, 4 * S * cb, 12 * S); part('armL', 5, bx + bodyW, top + 8 * S, 4 * S * cb, 12 * S);
   // armadura por cima (cor do material, contorno escuro)
   const tint = (i, x, y, w, h) => { const st = armor[i]; if (!st) return; const c = ARMOR_MATS[ITEMS[st.id].tier][4];
     g.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},0.78)`; g.fillRect(x, y, w, h); g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1); };
@@ -6801,6 +6884,7 @@ function refreshOverlay() {
   newFormEl.hidden = !(inTitle && titleView === 'new');
   worldListEl.hidden = !(inTitle && titleView === 'list');
   $('mpScreen').hidden = !(inTitle && (titleView === 'mp' || (netPendingRoom() && titleView === 'main')));
+  $('profileScreen').hidden = !(inTitle && titleView === 'profile');                 // V3.3
   $('optionsScreen').hidden = !((inTitle && titleView === 'options') || (!choosingDevice && inMenu && pauseView === 'options'));
   const panoBg = pano.active && (state === 'title' || (choosingDevice && state !== 'paused'));      // U11: panorama 3D ao fundo
   overlay.classList.toggle('pano', panoBg);
@@ -7299,7 +7383,8 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && controlMode === 'mobile') pauseGame();
   if ((e.code === KB.inventory || e.code === 'KeyI') && !e.repeat) openInventory();
   if (e.code === KB.map && !e.repeat) openMap();                                   // U14
-  if (net.role && (e.code === 'KeyT' || e.code === 'Enter') && !e.repeat) { e.preventDefault(); openChat(); return; }   // V3.1
+  if ((e.code === 'KeyT' || e.code === 'Enter') && !e.repeat) { e.preventDefault(); openChat(); return; }   // V3.1 · V3.3: também sozinho
+  if ((e.key === '/' || e.code === 'Slash' || e.code === 'NumpadDivide') && !e.repeat) { e.preventDefault(); openChat('/'); return; }   // V3.3: comando
   if (e.code === 'F3' && !e.repeat) { e.preventDefault(); OPT.info = !OPT.info; applyAccess(); saveOptions(); }   // U15
   if (e.code === KB.camera && !e.repeat) setCamMode((camMode + 1) % 3);
   if (digit) selectSlot(Number(digit[2]) - 1);
@@ -7953,7 +8038,7 @@ function tryAttack() {
 }
 function updateMobs(dt) {
   mobSpawnT -= dt;
-  if (mobSpawnT <= 0) { mobSpawnT = 1.5; if (!dead) trySpawnMobs(); }
+  if (mobSpawnT <= 0) { mobSpawnT = 1.5; if (!dead && gameRules.doMobSpawning) trySpawnMobs(); }
   const viewR = renderDist * CHUNK;
   for (let i = mobs.length - 1; i >= 0; i--) {
     const m = mobs[i], T = m.T, p = m.p;
@@ -8521,7 +8606,7 @@ function weatherSurfaceTick(dt) {
 }
 function updateWeather(dt) {
   weather.t -= dt;
-  if (weather.t <= 0) { if (isClient()) weather.t = 1e9; else rollWeather(); }     // V3.1: o amigo segue o clima do anfitrião
+  if (weather.t <= 0) { if (isClient() || !gameRules.doWeatherCycle) weather.t = 1e9; else rollWeather(); }     // V3.1: o amigo segue o clima do anfitrião
   const k = Math.min(1, dt * 0.22);
   rainF += (((weather.kind === 'rain' || weather.kind === 'storm') ? 1 : 0) - rainF) * k;
   stormF += ((weather.kind === 'storm' ? 1 : 0) - stormF) * k;
@@ -9125,7 +9210,7 @@ function restoreVitals(v) {
   refreshStatsHud();
 }
 function addExhaustion(x) { if (survivalish() && !dead) exhaustion += x; }
-const CAUSES = { queda: 'caiu de um lugar alto', afogou: 'se afogou', fome: 'morreu de fome', zumbi: 'foi derrotado por um zumbi', flecha: 'foi atingido por uma flecha', jogador: 'foi derrotado por outro jogador' };
+const CAUSES = { queda: 'caiu de um lugar alto', afogou: 'se afogou', fome: 'morreu de fome', zumbi: 'foi derrotado por um zumbi', flecha: 'foi atingido por uma flecha', jogador: 'foi derrotado por outro jogador', comando: 'foi eliminado' };
 const ARMOR_CAUSES = new Set(['zumbi', 'flecha']);                       // U11: armadura protege de golpes
 function hurt(amount, cause) {
   if (!survivalish() || dead || hurtCD > 0 || amount <= 0) { hitSrc = null; return false; }
@@ -9245,7 +9330,20 @@ function setGameMode(m, silent) {
   if (!silent) showBlockName(`Modo de jogo: ${MODE_NAMES[gameMode]}`);
 }
 // U4: água no corpo do jogador
-let inWater = false, headInWater = false, swimBlocked = false;
+let inWater = false, headInWater = false, swimBlocked = false, swimming = false, iceSlide = 0;
+// V3.3: direção da correnteza (para os vizinhos com nível mais baixo ou para onde a água cai)
+function waterFlowAt(x, y, z) {
+  const L = LEVEL[getBlock(x, y, z)];
+  if (!L) return [0, 0];
+  let fx = 0, fz = 0;
+  for (let k = 0; k < 4; k++) {
+    const dx = [1, -1, 0, 0][k], dz = [0, 0, 1, -1][k], n = getBlock(x + dx, y, z + dz), ln = LEVEL[n];
+    if (ln) { if (ln < L || (L === 8 && ln < 8)) { fx += dx * (L - ln); fz += dz * (L - ln); } }
+    else if (!SOLID[n] && LEVEL[getBlock(x + dx, y - 1, z + dz)]) { fx += dx * 4; fz += dz * 4; }
+  }
+  const m = Math.hypot(fx, fz);
+  return m > 0 ? [fx / m, fz / m] : [0, 0];
+}
 const liquidAtP = (off) => LEVEL[getBlock(Math.floor(P[0]), Math.floor(P[1] + off), Math.floor(P[2]))] > 0;
 function waterTransition(entering) {
   const sy = Math.floor(P[1] + 0.2) + 0.9;
@@ -9273,6 +9371,11 @@ function ladderAtP() {
   return false;
 }
 function updatePlayer(dt) {
+  if (tpWait > 0) {                                                                  // V3.3: /tp para longe espera o chão carregar
+    tpWait -= dt; V[0] = V[1] = V[2] = 0;
+    if (!colLoaded(Math.floor(P[0]), Math.floor(P[2]))) return;
+    tpWait = 0; while (playerIsStuck(P) && P[1] < WY + 2) P[1] += 1;
+  }
   let fwd = (kd('forward') || keys.ArrowUp ? 1 : 0) - (kd('back') || keys.ArrowDown ? 1 : 0);
   let str = (kd('right') || keys.ArrowRight ? 1 : 0) - (kd('left') || keys.ArrowLeft ? 1 : 0);
   let amount = fwd || str ? 1 : 0;
@@ -9297,10 +9400,14 @@ function updatePlayer(dt) {
   sprinting = wantRun;
   const webF = !flying && (getBlock(Math.floor(P[0]), Math.floor(P[1] + 0.2), Math.floor(P[2])) === COBWEB || getBlock(Math.floor(P[0]), Math.floor(P[1] + 1.3), Math.floor(P[2])) === COBWEB) ? 0.18 : 1;
   if (webF < 1) V[1] = Math.max(V[1], -1.2);                                     // V3: teia segura a queda
-  const speed = flying ? 10.9 * amount : (sprinting ? RUN : WALK) * amount * (inW ? (headW ? 0.55 : 0.7) : 1) * (sneaking ? 0.32 : 1) * webF * (effects.speed ? 1.3 : 1);   // água, agachar, teia, poção
-  const k = 1 - Math.exp(-(flying ? 8 : inW ? 6 : onGround ? 12 : 3.2) * dt);
+  const under = onGround && !flying ? getBlock(Math.floor(P[0]), Math.floor(P[1] - 0.06), Math.floor(P[2])) : AIR, icy = under === ICE;   // V3.3: gelo
+  swimming = inW && headW && !flying && wantRun && fwd > 0 && amount > 0;                                          // V3.3: nado rápido
+  const speed = flying ? 10.9 * amount : (sprinting ? RUN : WALK) * amount * (inW ? (swimming ? 1.05 : headW ? 0.55 : 0.7) : 1) * (sneaking ? 0.32 : 1) * webF * (effects.speed ? 1.3 : 1) * (icy ? 1.25 : 1);   // água, agachar, teia, poção
+  const k = 1 - Math.exp(-(flying ? 8 : inW ? 6 : onGround ? (icy ? 1.1 : 12) : (iceSlide > 0 ? 1.1 : 3.2)) * dt);
+  iceSlide = icy ? 0.35 : Math.max(0, iceSlide - dt);
   V[0] += (mx * speed - V[0]) * k;
   V[2] += (mz * speed - V[2]) * k;
+  if (inW) { const f = waterFlowAt(Math.floor(P[0]), Math.floor(P[1] + 0.3), Math.floor(P[2])); V[0] += f[0] * 9 * dt; V[2] += f[1] * 9 * dt; }   // V3.3: correnteza
   jumpBuffer = Math.max(0, jumpBuffer - dt);
   const wantUp = kd('jump') || touchJump || jumpBuffer > 0;
   // U11: escada de mão: sobe segurando pular/andar, desce devagar, agachado fica parado
@@ -9314,6 +9421,10 @@ function updatePlayer(dt) {
   if (flying) {                                                               // U5: voo (Criativo)
     const vt = ((kd('jump') || touchJump) ? 7.5 : 0) - ((keys.ShiftLeft || keys.ShiftRight || kd('sneak') || kd('sneak2') || touchDown) ? 7.5 : 0);
     V[1] += (vt - V[1]) * (1 - Math.exp(-10 * dt));
+    jumpBuffer = 0;
+  } else if (swimming) {                                                     // V3.3: nado rápido acompanha a mira (para cima ou para baixo)
+    const ty = Math.sin(pitch) * speed + (wantUp ? 2 : 0);
+    V[1] += (ty - V[1]) * (1 - Math.exp(-6 * dt));
     jumpBuffer = 0;
   } else if (inW) {
     if (wantUp) V[1] = Math.min(V[1] + 26 * dt, 3.4);                         // nadar para cima
@@ -9510,7 +9621,7 @@ const BIOME_FOG = { def: [1, 1, 1], [B_DESERT]: [1.06, 0.97, 0.84], [B_SAVANNA]:
   [B_JUNGLE]: [0.88, 1.02, 0.88], [B_SNOWY]: [0.95, 0.98, 1.06], [B_TUNDRA]: [0.96, 0.99, 1.05] };
 const fogTint = [1, 1, 1];
 function updateSky(dt, advance) {
-  if (advance) {
+  if (advance && gameRules.doDaylightCycle) {
     let rate = 1 / DAY_SECONDS;
     if (sunDir.y < -0.15) rate *= 2;
     if (keys.KeyT) rate *= 40;
@@ -9691,7 +9802,7 @@ function worldMetaSnapshot() {
     playTime: Math.round(currentWorld.playTime),
     player: dead ? { x: spawnOrigin[0] + 0.5, y: P[1], z: spawnOrigin[1] + 0.5, yaw, pitch } : { x: P[0], y: P[1], z: P[2], yaw, pitch },
     camMode, dayTime, hotbar: inv.slice(0, HOTBAR_SIZE).map((st) => (st ? st.id : 0)), selected,
-    mode: gameMode, keepInv, inv: sv.inv, flying, effects: effectsSnapshot(), weather: weatherSnapshot(), drops: dropsSnapshot().concat(sv.extra), containers: containersSerialize(containers), altars: [...usedAltars].slice(0, 2000), orbs: orbsSnapshot(), bed: bedSpawn, mobs: mobsSnapshot(), parked: parkedSnapshot(), markers: mapMarkersSnapshot(), deathAt: mapDeath, mpPlayers: net.saved, armor: invSerialize(armor),
+    mode: gameMode, keepInv, inv: sv.inv, flying, effects: effectsSnapshot(), weather: weatherSnapshot(), drops: dropsSnapshot().concat(sv.extra), containers: containersSerialize(containers), altars: [...usedAltars].slice(0, 2000), orbs: orbsSnapshot(), bed: bedSpawn, mobs: mobsSnapshot(), parked: parkedSnapshot(), markers: mapMarkersSnapshot(), deathAt: mapDeath, mpPlayers: net.saved, rules: { doDaylightCycle: gameRules.doDaylightCycle, doWeatherCycle: gameRules.doWeatherCycle, doMobSpawning: gameRules.doMobSpawning }, armor: invSerialize(armor),
     vitals: typeof vitalsSnapshot === 'function' ? vitalsSnapshot() : null,
   };
 }
@@ -9763,6 +9874,7 @@ async function loadWorld(id) {
   net.saved = {};                                                                   // V3.1: o que cada amigo tinha neste mundo
   if (m.mpPlayers && typeof m.mpPlayers === 'object') for (const [k, v] of Object.entries(m.mpPlayers).slice(0, 64)) if (/^[a-z0-9]{1,16}$/.test(k) && v && typeof v === 'object') net.saved[k] = v;
   spawnOrigin = Array.isArray(m.spawn) && m.spawn.length === 2 && m.spawn.every(Number.isFinite) ? m.spawn.slice() : [8, 8];
+  if (m.rules && typeof m.rules === 'object') for (const k of ['doDaylightCycle', 'doWeatherCycle', 'doMobSpawning']) if (typeof m.rules[k] === 'boolean') gameRules[k] = m.rules[k];   // V3.3
   let bad = 0;
   for (const [k, data] of rec.chunks) {
     if (/^-?\d+,-?\d+$/.test(k) && rleDecode(data, CHUNK_VOL)) { savedChunks.set(k, data); modifiedChunks.add(k); }
@@ -10072,7 +10184,7 @@ function updatePanorama(dt) {
 // apresenta os aparelhos um ao outro). O mundo dos amigos é gerado pela mesma semente e recebe do
 // anfitrião só os chunks alterados. Mensagens: objetos pequenos { t: tipo, ... }.
 // =====================================================================
-const NET_VERSION = 1, GAME_VERSION = 'v3.2', NET_MAX = 8;
+const NET_VERSION = 1, GAME_VERSION = 'v3.3', NET_MAX = 8;
 const NET_LIB = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';
 const ROOM_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PCOLORS = ['#c47c2c', '#3a7bd5', '#d04848', '#4caf50', '#9c5bd0', '#e0c040', '#30b0b0', '#e07ab0'];
@@ -10086,9 +10198,10 @@ const net = {
 const toU8 = (d) => (d instanceof Uint8Array ? d : d instanceof ArrayBuffer ? new Uint8Array(d) : ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : null);
 const isClient = () => net.role === 'client', isHost = () => net.role === 'host';
 const cleanPName = (s) => String(s || '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 16);
-const myPName = () => net.myName || cleanPName(store.get('mp.name', '')) || 'Jogador';
+const acct = { fb: null, user: null, name: '', busy: false, ready: false };      // V3.3: conta Google (ver mais abaixo)
+const myPName = () => net.myName || (acct.user && acct.name) || cleanPName(store.get('mp.name', '')) || 'Jogador';
 const myPColor = () => (net.myColor !== undefined ? net.myColor : clamp(Number(store.get('mp.color', 0)) | 0, 0, PCOLORS.length - 1));
-function myPid() { let p = store.get('mp.pid', ''); if (!/^[a-z0-9]{12}$/.test(p)) { p = Array.from({ length: 12 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join(''); store.set('mp.pid', p); } return p; }
+function myPid() { if (acct.user) return acctPid(acct.user.uid); let p = store.get('mp.pid', ''); if (!/^[a-z0-9]{12}$/.test(p)) { p = Array.from({ length: 12 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join(''); store.set('mp.pid', p); } return p; }
 const roomPeerId = (code) => 'voxelia-' + code.toLowerCase();
 const netSend = (conn, msg) => { try { if (conn && conn.open) conn.send(msg); } catch (err) { /* conexão caiu */ } };
 const toHost = (msg) => netSend(net.conn, msg);
@@ -10133,18 +10246,25 @@ const FB_CONFIG = {
 const FB_VERS = ['12.19.0', '10.14.1'];       // versão do SDK (a segunda só se a primeira não carregar)
 const FB_FLUSH = 25;                          // ms: junta as mensagens do mesmo instante num envio só
 const FB_PART = 900000;                       // tamanho máximo de um envio (as regras aceitam até 1 000 000)
-let fbLib = null;
+let fbLib = null, fbMods = null;
+function loadFbMods() {
+  if (fbMods) return fbMods;
+  fbMods = (async () => {
+    let last = null;
+    for (const v of FB_VERS) {
+      const u = (m) => `https://www.gstatic.com/firebasejs/${v}/firebase-${m}.js`;
+      try { return await withTimeout(Promise.all([import(u('app')), import(u('auth')), import(u('database'))]), 15000, 'o Firebase demorou para carregar'); } catch (err) { last = err; }
+    }
+    throw Object.assign(new Error('o Firebase não carregou' + (last && last.message ? ` (${last.message})` : '')), { code: 'fb-load' });
+  })();
+  fbMods.catch(() => { fbMods = null; });
+  return fbMods;
+}
 const withTimeout = (p, ms, what) => Promise.race([p, new Promise((res, rej) => setTimeout(() => rej(Object.assign(new Error(what || 'tempo esgotado'), { code: 'timeout' })), ms))]);
 function loadFirebase() {
   if (fbLib) return fbLib;
   fbLib = (async () => {
-    let mods = null, last = null;
-    for (const v of FB_VERS) {
-      const u = (m) => `https://www.gstatic.com/firebasejs/${v}/firebase-${m}.js`;
-      try { mods = await withTimeout(Promise.all([import(u('app')), import(u('auth')), import(u('database'))]), 15000, 'o Firebase demorou para carregar'); break; } catch (err) { last = err; }
-    }
-    if (!mods) throw Object.assign(new Error('o Firebase não carregou' + (last && last.message ? ` (${last.message})` : '')), { code: 'fb-load' });
-    const [A, U, D] = mods;
+    const [A, U, D] = await loadFbMods();
     const app = A.getApps().find((a) => a.name === 'voxelia') || A.initializeApp(FB_CONFIG, 'voxelia');
     let auth; try { auth = U.initializeAuth(app, { persistence: U.inMemoryPersistence }); } catch (err) { auth = U.getAuth(app); }   // uma identidade por aba
     const cred = await withTimeout(U.signInAnonymously(auth), 15000, 'o login do Firebase não respondeu');
@@ -10315,11 +10435,11 @@ function recolorSkin(hex) {
 }
 function makeAvatar(pl) {
   const g = new THREE.Group(), lightU = { value: new THREE.Vector3(1, 0, 1) };
-  const tex = pixelTex(recolorSkin(PCOLORS[pl.color] || PCOLORS[0]));
+  const tex = skinTexFor(pl, recolorSkin(PCOLORS[pl.color] || PCOLORS[0]));   // V3.3: skin do amigo
   const mat = patchVoxelLighting(new THREE.MeshLambertMaterial({ map: tex }), false, lightU);
   const lb = (part, px, py, oy) => { const pv = new THREE.Group(); pv.position.set(px * PXU, py * PXU, 0); const ms = new THREE.Mesh(skinBox(part), mat); ms.position.y = oy * PXU; ms.castShadow = true; pv.add(ms); g.add(pv); return pv; };
-  const legR = lb('leg', 2, 12, -6), legL = lb('leg', -2, 12, -6); lb('body', 0, 18, 0);
-  const armR = lb('arm', 6, 22, -4), armL = lb('arm', -6, 22, -4), head = lb('head', 0, 24, 4);
+  const legR = lb('leg', 2, 12, -6), legL = lb('legL', -2, 12, -6); lb('body', 0, 18, 0);
+  const armR = lb('arm', 6, 22, -4), armL = lb('armL', -6, 22, -4), head = lb('head', 0, 24, 4);
   const held = new THREE.Mesh(itemGeometry(0), itemMat3P); held.scale.setScalar(0.24); held.position.set(0, -10 * PXU, -2.5 * PXU); held.visible = false; armR.add(held);
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 48;
   const c2 = cv.getContext('2d'); c2.font = 'bold 28px system-ui, sans-serif';
@@ -10334,9 +10454,9 @@ function makeAvatar(pl) {
   return { g, head, armR, armL, legR, legL, held, heldId: 0, tag, mat, tex, tagTex, lightU, walk: 0, lightT: 0, swingT: 0 };
 }
 function dropAvatar(a) { if (!a) return; scene.remove(a.g); a.mat.dispose(); a.tex.dispose(); a.tagTex.dispose(); a.tag.material.dispose(); }
-function addRemotePlayer(id, name, color, st) {
+function addRemotePlayer(id, name, color, st, skin) {
   let pl = net.players.get(id);
-  if (!pl) { pl = { id, name: cleanPName(name) || 'Jogador', color: clamp(color | 0, 0, PCOLORS.length - 1), x: 0, y: -100, z: 0, yaw: 0, pitch: 0, tx: 0, ty: -100, tz: 0, tyaw: 0, held: 0, flags: 0, fresh: true }; pl.av = makeAvatar(pl); net.players.set(id, pl); }
+  if (!pl) { pl = { id, name: cleanPName(name) || 'Jogador', color: clamp(color | 0, 0, PCOLORS.length - 1), skin: okSkinPacket(skin) ? skin : '', x: 0, y: -100, z: 0, yaw: 0, pitch: 0, tx: 0, ty: -100, tz: 0, tyaw: 0, held: 0, flags: 0, fresh: true }; pl.av = makeAvatar(pl); net.players.set(id, pl); }
   if (st) applyPState(pl, st);
   refreshRoomPanel();
   return pl;
@@ -10502,24 +10622,26 @@ function updateChatFade() {
 function fadeLines(now, open) {
   for (const d of chatLogEl.children) { const age = (now - Number(d.dataset.t)) / 1000; d.style.opacity = open ? '1' : String(clamp(10 - age, 0, 1)); }
 }
-function openChat() {
-  if (!net.role || state !== 'playing') return;
+function openChat(pre = '') {
+  if (state !== 'playing' || !currentWorld) return;
   setState('chat'); resetInput();
-  chatBoxEl.hidden = false; chatInputEl.value = '';
+  chatBoxEl.hidden = false; chatInputEl.value = pre; if (typeof refreshCmdHints === 'function') refreshCmdHints();
   if (document.pointerLockElement) document.exitPointerLock();
   setTimeout(() => chatInputEl.focus(), 0);
 }
 function closeChat() {
   if (state !== 'chat') return;
-  chatBoxEl.hidden = true; chatInputEl.blur();
+  chatBoxEl.hidden = true; chatInputEl.blur(); $('cmdHints').hidden = true;
   if (controlMode === 'mobile') { setState('playing'); return; }
   setState('paused'); requestLock(() => showOverlay());
 }
 function sendChat() {
   const msg = chatInputEl.value.replace(/\s+/g, ' ').trim().slice(0, 120);
-  if (msg) {
+  if (msg.startsWith('/')) runCommand(msg.slice(1));                                 // V3.3: comandos
+  else if (msg) {
     if (isHost()) { chatLine({ name: myPName(), msg }, myPColor()); broadcast({ t: 'chat', name: myPName(), color: myPColor(), msg }); }
-    else toHost({ t: 'chat', msg });
+    else if (isClient()) toHost({ t: 'chat', msg });
+    else chatLine({ name: myPName(), msg }, myPColor());
   }
   closeChat();
 }
@@ -10597,8 +10719,8 @@ function welcomeFor(p, saved) {
   const sy = you ? you.y : (colLoaded(Math.floor(sx), Math.floor(sz)) ? topSolidY(Math.floor(sx), Math.floor(sz)) + 1.01 : P[1]);
   const pcx = Math.floor(sx) >> 4, pcz = Math.floor(sz) >> 4, chunks = [], mods = hostModKeys();
   for (const k of mods) { const [cx, cz] = parseKey(k); if (Math.max(Math.abs(cx - pcx), Math.abs(cz - pcz)) <= 8) { const d = chunkDataNow(k); if (d) chunks.push([k, d]); } }
-  const players = [['host', myPName(), myPColor(), myPState()]];
-  for (const o of net.conns.values()) if (o.ready && o !== p) players.push([o.id, o.name, o.color, o.st || [0, -100, 0, 0, 0, 0, 0]]);
+  const players = [['host', myPName(), myPColor(), myPState(), mySkinPacket()]];
+  for (const o of net.conns.values()) if (o.ready && o !== p) players.push([o.id, o.name, o.color, o.st || [0, -100, 0, 0, 0, 0, 0], o.skin || '']);
   return {
     t: 'welcome', id: p.id, code: net.code, mods, chunks, players, pvp: net.pvp ? 1 : 0,
     world: { name: currentWorld.name, seed: currentWorld.seed, gen: currentWorld.gen || 1, spawn: spawnOrigin.slice(), mode: gameMode, keepInv: keepInv ? 1 : 0, dayTime, weather: weatherSnapshot() },
@@ -10613,14 +10735,14 @@ function hostRecv(p, m) {
     const deny = (why) => { netSend(p.conn, { t: 'deny', why }); setTimeout(() => hostDrop(p, 'saiu'), 300); };
     if (m.v !== NET_VERSION || m.game !== GAME_VERSION) return deny(`Versões diferentes do jogo (anfitrião ${GAME_VERSION}). Recarregue a página.`);
     if ([...net.conns.values()].filter((o) => o.ready).length >= NET_MAX - 1) return deny(`A sala está cheia (máximo ${NET_MAX} jogadores).`);
-    p.name = cleanPName(m.name) || 'Jogador'; p.color = clamp(m.color | 0, 0, PCOLORS.length - 1); p.pid = String(m.pid || '').slice(0, 16);
+    p.name = cleanPName(m.name) || 'Jogador'; p.color = clamp(m.color | 0, 0, PCOLORS.length - 1); p.pid = String(m.pid || '').slice(0, 16); p.skin = okSkinPacket(m.skin) ? m.skin : '';
     const names = new Set([myPName(), ...[...net.conns.values()].filter((o) => o.ready).map((o) => o.name)]);
     for (let n = 2; names.has(p.name); n++) p.name = (cleanPName(m.name) || 'Jogador').slice(0, 13) + ' ' + n;
     const saved = net.saved[p.pid] || null;
     netSend(p.conn, welcomeFor(p, saved));
     p.ready = true; p.st = null;
-    addRemotePlayer(p.id, p.name, p.color, null);
-    broadcast({ t: 'pj', id: p.id, name: p.name, color: p.color }, p);
+    addRemotePlayer(p.id, p.name, p.color, null, p.skin);
+    broadcast({ t: 'pj', id: p.id, name: p.name, color: p.color, skin: p.skin }, p);
     sysMsg(`${p.name} entrou na sala`);
     return;
   }
@@ -10670,7 +10792,7 @@ async function joinRoom(code) {
   const say = (txt, err) => { $('mpStatus').textContent = txt; $('mpStatus').classList.toggle('err', !!err); };
   if (code.length !== 6) { say('O código da sala tem 6 letras ou números.', true); return; }
   if (net.role || net.joining) return;
-  const name = cleanPName($('mpName').value) || 'Jogador'; store.set('mp.name', name);
+  const name = (acct.user && acct.name) || cleanPName($('mpName').value) || 'Jogador'; store.set('mp.name', name);
   net.myName = name; net.myColor = clamp(Number(store.get('mp.color', 0)) | 0, 0, PCOLORS.length - 1);
   net.joining = true; $('mpJoinBtn').disabled = true; say('Procurando a sala…');
   tryJoin(code, name, false, '');
@@ -10695,7 +10817,7 @@ async function tryJoin(code, name, direct, why) {
     say('Conectando ao anfitrião…');
     const conn = peer.connect(roomPeerId(code), { reliable: true });
     net.conn = conn;
-    conn.on('open', () => { net.via = via; say('Conectado. Recebendo o mundo…'); toHost({ t: 'hello', v: NET_VERSION, game: GAME_VERSION, name, color: myPColor(), pid: myPid() }); });
+    conn.on('open', () => { net.via = via; say('Conectado. Recebendo o mundo…'); toHost({ t: 'hello', v: NET_VERSION, game: GAME_VERSION, name, color: myPColor(), pid: myPid(), skin: mySkinPacket() }); });
     conn.on('data', (d) => { net.lastHeard = performance.now(); try { clientRecv(d, code, () => clearTimeout(timer), fail); } catch (err) { console.warn('rede', err); } });
     conn.on('close', () => { if (net.role === 'client') leaveRoom('A conexão com a sala caiu.'); });
   });
@@ -10725,7 +10847,7 @@ async function startNetWorld(m, code) {
   dayTime = Number.isFinite(w.dayTime) ? w.dayTime : 0.3;
   P[0] = Number.isFinite(you.x) ? you.x : spawnOrigin[0] + 0.5; P[1] = Number.isFinite(you.y) ? you.y : 40; P[2] = Number.isFinite(you.z) ? you.z : spawnOrigin[1] + 0.5;
   yaw = Number.isFinite(you.yaw) ? you.yaw : 0; pitch = 0; V[0] = V[1] = V[2] = 0; dead = false; fallPeak = null;
-  for (const a of Array.isArray(m.players) ? m.players : []) if (a[0] !== net.myId) addRemotePlayer(a[0], a[1], a[2], a[3]);
+  for (const a of Array.isArray(m.players) ? m.players : []) if (a[0] !== net.myId) addRemotePlayer(a[0], a[1], a[2], a[3], a[4]);
   net.applying = true;
   try { for (const a of Array.isArray(m.drops) ? m.drops : []) { const d = spawnDrop(a[1], a[2], a[3], a[4], a[5], a[6], 0, 0, 0, 0.5); if (d) d.nid = a[0]; } } finally { net.applying = false; }
   await streamInitial('Recebendo o mundo');
@@ -10748,7 +10870,7 @@ function clientRecv(m, code, onOk, fail) {
     case 'chunk': { const u = toU8(m.data); if (u) { net.remoteMods.add(m.k); net.applying = true; try { replaceChunk(m.k, u, false); } finally { net.applying = false; } } break; }
     case 'upload': for (const k of Array.isArray(m.keys) ? m.keys : []) { const d = chunkDataNow(k); if (d) toHost({ t: 'chup', k, data: d }); } break;
     case 'ps': for (const [id, s] of Array.isArray(m.list) ? m.list : []) { if (id === net.myId) continue; const pl = net.players.get(id); if (pl) applyPState(pl, s); } break;
-    case 'pj': addRemotePlayer(m.id, m.name, m.color, null); break;
+    case 'pj': addRemotePlayer(m.id, m.name, m.color, null, m.skin); break;
     case 'pl': removeRemotePlayer(m.id); break;
     case 'chat': if (m.sys) chatLine(m.msg, null, true); else chatLine({ name: m.name, msg: m.msg }, m.color); break;
     case 'env': {
@@ -10805,7 +10927,8 @@ function clientTick(dt) {
 function netTick(dt) {
   if (net.role === 'host') hostTick(dt);
   else if (net.role === 'client' && currentWorld && currentWorld.remote) clientTick(dt);
-  if (net.role) { updateAvatars(dt); updateChatFade(); }
+  if (net.role) updateAvatars(dt);
+  if (chatLogEl.children.length) updateChatFade();
 }
 
 // ---- painel da sala (no menu de pausa) ----
@@ -11194,6 +11317,637 @@ function tryAttackPlayer() {                              // combate entre jogad
   refreshHotbar();
   return true;
 }
+
+// ---------------------------------------------------------------------
+// V3.3: comandos no estilo do Minecraft, digitados na conversa (T, Enter ou /; no celular, 💬).
+// /gamemode /give /tp /time /weather /kill /clear /effect /xp /summon /setblock /fill /seed
+// /spawnpoint /setworldspawn /gamerule /say /me /list /help. Alvos: nome do jogador, @s @p @a @r (e @e
+// em /kill). Coordenadas aceitam ~ (relativo). Itens aceitam o id do Minecraft (diamond,
+// minecraft:oak_planks...) ou o nome em português sem acento (picareta_de_ferro). Na sala, só o
+// anfitrião usa os comandos que mudam o jogo; ele pode mirar nos amigos.
+// ---------------------------------------------------------------------
+const slugName = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\(.*?\)/g, '').trim().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+const ITEM_KEYS = new Map();             // id do comando -> id do item
+const ITEM_KEY_LIST = [];                // ordem das sugestões (Minecraft primeiro)
+{
+  const byName = new Map();
+  for (const it of ITEMS) if (it && it.name) byName.set(it.name, it.id);
+  const EN = {
+    stone: 'Pedra', grass_block: 'Grama', dirt: 'Terra', cobblestone: 'Pedregulho', oak_planks: 'Tábuas de madeira', oak_log: 'Tronco', oak_leaves: 'Folhas',
+    sand: 'Areia', glass: 'Vidro', torch: 'Tocha', bricks: 'Tijolos', gravel: 'Cascalho', coal_ore: 'Minério de carvão', iron_ore: 'Minério de ferro',
+    short_grass: 'Capim', poppy: 'Flor vermelha', dandelion: 'Flor amarela', cornflower: 'Flor azul', oxeye_daisy: 'Flor branca', snow_block: 'Neve', ice: 'Gelo',
+    clay: 'Argila', deepslate: 'Ardósia profunda', moss_block: 'Bloco de musgo', sandstone: 'Arenito (areia compactada)', podzol: 'Terra de folhas', mud: 'Lama',
+    birch_log: 'Tronco de bétula', birch_leaves: 'Folhas de bétula', birch_planks: 'Tábuas de bétula', spruce_log: 'Tronco de pinheiro', spruce_leaves: 'Folhas de pinheiro',
+    spruce_planks: 'Tábuas de pinheiro', acacia_log: 'Tronco de acácia', acacia_leaves: 'Folhas de acácia', acacia_planks: 'Tábuas de acácia',
+    jungle_log: 'Tronco de árvore tropical', jungle_leaves: 'Folhas de árvore tropical', jungle_planks: 'Tábuas de árvore tropical', cactus: 'Cacto',
+    dead_bush: 'Arbusto seco', fern: 'Samambaia', copper_ore: 'Minério de cobre', gold_ore: 'Minério de ouro', crafting_table: 'Bancada de trabalho',
+    furnace: 'Fornalha', chest: 'Baú', obsidian: 'Obsidiana', enchanting_table: 'Mesa arcana', lapis_ore: 'Minério de lápis-lazúli', stone_slab: 'Laje de pedra',
+    cobblestone_slab: 'Laje de pedregulho', oak_slab: 'Laje de madeira', oak_fence: 'Cerca de madeira', ladder: 'Escada de mão', lantern: 'Lanterna',
+    polished_deepslate: 'Ardósia polida', lapis_block: 'Bloco de lápis-lazúli', diamond_ore: 'Minério de diamante', emerald_ore: 'Minério de esmeralda',
+    redstone_ore: 'Minério de cinábrio', amethyst_block: 'Bloco de ametista', granite: 'Granito', andesite: 'Andesito', basalt: 'Basalto', calcite: 'Calcário',
+    polished_granite: 'Granito polido', polished_andesite: 'Andesito polido', polished_basalt: 'Basalto polido', stone_bricks: 'Tijolos de pedra',
+    mossy_stone_bricks: 'Tijolos de pedra musgosos', mossy_cobblestone: 'Pedregulho musgoso', coal_block: 'Bloco de carvão', iron_block: 'Bloco de ferro',
+    copper_block: 'Bloco de cobre', gold_block: 'Bloco de ouro', diamond_block: 'Bloco de diamante', emerald_block: 'Bloco de esmeralda',
+    redstone_block: 'Bloco de cinábrio', terracotta: 'Terracota', oak_stairs: 'Degraus de madeira', cobblestone_stairs: 'Degraus de pedregulho',
+    stone_brick_stairs: 'Degraus de tijolos de pedra', cobweb: 'Teia', bookshelf: 'Estante de livros', flower_pot: 'Vaso de planta', painting: 'Quadro',
+    brewing_stand: 'Alambique', sugar_cane: 'Junco', oak_sapling: 'Muda de carvalho', birch_sapling: 'Muda de bétula', spruce_sapling: 'Muda de pinheiro',
+    acacia_sapling: 'Muda de acácia', jungle_sapling: 'Muda de árvore tropical', hay_block: 'Fardo de feno', apple: 'Maçã', sweet_berries: 'Frutas silvestres',
+    stick: 'Graveto', coal: 'Carvão', raw_iron: 'Ferro bruto', raw_copper: 'Cobre bruto', raw_gold: 'Ouro bruto', iron_ingot: 'Lingote de ferro',
+    copper_ingot: 'Lingote de cobre', gold_ingot: 'Lingote de ouro', oak_door: 'Porta de madeira', beef: 'Carne crua', cooked_beef: 'Carne assada',
+    lapis_lazuli: 'Lápis-lazúli', white_bed: 'Cama', diamond: 'Diamante', emerald: 'Esmeralda', redstone: 'Cinábrio', amethyst_shard: 'Fragmento de ametista',
+    flint: 'Sílex', bone: 'Osso', bone_meal: 'Farinha de osso', feather: 'Pena', leather: 'Couro', string: 'Linha', egg: 'Ovo', arrow: 'Flecha', bow: 'Arco',
+    crossbow: 'Besta', shield: 'Escudo', shears: 'Tesoura', bucket: 'Balde', water_bucket: 'Balde com água', milk_bucket: 'Balde de leite', compass: 'Bússola',
+    clock: 'Relógio', spyglass: 'Luneta', fishing_rod: 'Vara de pesca', cod: 'Peixe cru', cooked_cod: 'Peixe assado', chicken: 'Frango cru',
+    cooked_chicken: 'Frango assado', paper: 'Papel', book: 'Livro', glass_bottle: 'Frasco de vidro', potion: 'Frasco com água', wheat_seeds: 'Sementes de trigo',
+    wheat: 'Trigo', carrot: 'Cenoura', potato: 'Batata', baked_potato: 'Batata assada', beetroot: 'Beterraba', beetroot_seeds: 'Sementes de beterraba',
+    bread: 'Pão', bowl: 'Tigela', beetroot_soup: 'Sopa de beterraba', mushroom_stew: 'Ensopado de legumes', map: 'Mapa', totem_of_undying: 'Amuleto da vida',
+    healing_potion: 'Poção de cura', swiftness_potion: 'Poção de velocidade', night_vision_potion: 'Poção de visão noturna',
+    water_breathing_potion: 'Poção de respiração aquática', strength_potion: 'Poção de força', regeneration_potion: 'Poção de regeneração',
+  };
+  const COLORS = { white: 'branc', red: 'vermelh', orange: 'laranja', yellow: 'amarel', green: 'verde', blue: 'azul', purple: 'rox', black: 'pret' };
+  const fem = (c, fe) => (c === 'laranja' || c === 'verde' || c === 'azul' ? c : c + (fe ? 'a' : 'o'));
+  for (const [en, pt] of Object.entries(COLORS)) {
+    EN[en + '_wool'] = 'Lã ' + fem(pt, true); EN[en + '_concrete'] = 'Concreto ' + fem(pt, false);
+    EN[en + '_terracotta'] = 'Terracota ' + fem(pt, true); EN[en + '_carpet'] = 'Tapete ' + fem(pt, false); EN[en + '_dye'] = 'Corante ' + fem(pt, false);
+  }
+  const MAT = { wooden: 'de madeira', stone: 'de pedra', iron: 'de ferro', golden: 'de ouro', diamond: 'de diamante' };
+  const TOOL = { pickaxe: 'Picareta', axe: 'Machado', shovel: 'Pá', sword: 'Espada', hoe: 'Enxada' };
+  for (const [m, pm] of Object.entries(MAT)) for (const [t, pt] of Object.entries(TOOL)) EN[`${m}_${t}`] = `${pt} ${pm}`;
+  Object.assign(EN, { leather_helmet: 'Gorro de couro', leather_chestplate: 'Túnica de couro', leather_leggings: 'Calças de couro', leather_boots: 'Botas de couro' });
+  for (const [m, pm] of Object.entries({ copper: 'de cobre', iron: 'de ferro', golden: 'de ouro', diamond: 'de diamante' }))
+    Object.assign(EN, { [`${m}_helmet`]: `Capacete ${pm}`, [`${m}_chestplate`]: `Peitoral ${pm}`, [`${m}_leggings`]: `Calças ${pm}`, [`${m}_boots`]: `Botas ${pm}` });
+  for (const [k, nm] of Object.entries(EN)) { const id = byName.get(nm); if (id !== undefined && !ITEM_KEYS.has(k)) { ITEM_KEYS.set(k, id); ITEM_KEY_LIST.push(k); } }
+  for (const it of ITEMS) if (it && it.name) { const k = slugName(it.name); if (k && !ITEM_KEYS.has(k)) { ITEM_KEYS.set(k, it.id); ITEM_KEY_LIST.push(k); } }
+}
+const itemKeyOf = (id) => { for (const [k, v] of ITEM_KEYS) if (v === id) return k; return String(id); };
+function findItem(tok) {
+  const t = String(tok || '').toLowerCase().replace(/^minecraft:/, '');
+  if (ITEM_KEYS.has(t)) return ITEM_KEYS.get(t);
+  if (/^\d+$/.test(t) && ITEMS[+t]) return +t;
+  const s = slugName(t);
+  return ITEM_KEYS.has(s) ? ITEM_KEYS.get(s) : -1;
+}
+const MOB_KEYS_EN = { zombie: 'zumbi', skeleton: 'esqueleto', cow: 'vaca', sheep: 'ovelha', chicken: 'galinha', rabbit: 'coelho', villager: 'aldeao' };
+const findMob = (t) => { const k = String(t || '').toLowerCase().replace(/^minecraft:/, ''); const m = MOB_KEYS_EN[k] || slugName(k); return MOB_TYPES[m] ? m : null; };
+const CMD_MODES = { survival: 0, s: 0, 0: 0, sobrevivencia: 0, creative: 1, c: 1, 1: 1, criativo: 1, adventure: 2, a: 2, 2: 2, aventura: 2, spectator: 3, sp: 3, 3: 3, espectador: 3 };
+const CMD_EFFECTS = { speed: 'speed', velocidade: 'speed', night_vision: 'night', visao_noturna: 'night', water_breathing: 'water', respiracao_aquatica: 'water',
+  strength: 'strength', forca: 'strength', regeneration: 'regen', regeneracao: 'regen', instant_health: 'heal', cura: 'heal' };
+const gameRules = { keepInventory: false, doDaylightCycle: true, doWeatherCycle: true, doMobSpawning: true };
+const CMD_HELP = {
+  help: '/help [comando]', gamemode: '/gamemode <survival|creative|adventure> [jogador]', give: '/give <jogador> <item> [quantidade]',
+  tp: '/tp <x y z> | /tp <jogador> | /tp <jogador> <x y z | jogador>', teleport: '/teleport (igual ao /tp)',
+  time: '/time <set day|noon|night|midnight|ticks> | <add ticks> | <query daytime>', weather: '/weather <clear|rain|thunder> [segundos]',
+  kill: '/kill [jogador|@e|@e[type=zumbi]]', clear: '/clear [jogador] [item]', effect: '/effect <give jogador efeito [segundos] | clear [jogador]>',
+  xp: '/xp add <jogador> <quantidade> [levels|points]', experience: '/experience (igual ao /xp)', summon: '/summon <criatura> [x y z]',
+  setblock: '/setblock <x y z> <bloco>', fill: '/fill <x1 y1 z1> <x2 y2 z2> <bloco>', seed: '/seed', spawnpoint: '/spawnpoint [x y z]',
+  setworldspawn: '/setworldspawn [x y z]', gamerule: '/gamerule <keepInventory|doDaylightCycle|doWeatherCycle|doMobSpawning> [true|false]',
+  say: '/say <mensagem>', me: '/me <ação>', list: '/list',
+};
+const CMD_FREE = new Set(['help', 'seed', 'list', 'me']);       // amigos na sala podem usar estes
+const cmdHistory = [];
+let cmdHistPos = -1;
+function cmdOut(text, err) {
+  chatLine(text, null, true);
+  const el = chatLogEl.lastChild; if (el) el.classList.add(err ? 'cmd-err' : 'cmd-ok');
+}
+class CmdError extends Error {}
+const cmdFail = (msg) => { throw new CmdError(msg); };
+function cmdPlayers() {                                        // [{ self, id, name, pos }]
+  const out = [{ self: true, id: 'self', name: myPName(), pos: () => [P[0], P[1], P[2]] }];
+  for (const pl of net.players.values()) out.push({ self: false, id: pl.id, name: pl.name, pos: () => [pl.tx !== undefined ? pl.tx : pl.x, pl.ty !== undefined ? pl.ty : pl.y, pl.tz !== undefined ? pl.tz : pl.z] });
+  return out;
+}
+function cmdTargets(tok, need = true) {
+  const all = cmdPlayers(), t = String(tok || '@s');
+  if (t === '@s' || t === '@p') return [all[0]];
+  if (t === '@a') return all;
+  if (t === '@r') return [all[Math.floor(Math.random() * all.length)]];
+  const f = all.filter((p) => p.name.toLowerCase() === t.toLowerCase());
+  if (!f.length && need) cmdFail(`Jogador não encontrado: ${t}`);
+  return f;
+}
+const isTarget = (t) => t !== undefined && (/^@[spar]$/.test(t) || cmdPlayers().some((p) => p.name.toLowerCase() === String(t).toLowerCase()));
+function cmdCoord(tok, base) {
+  if (tok === undefined) cmdFail('Faltam coordenadas');
+  const m = /^(~)?(-?\d*\.?\d*)$/.exec(tok);
+  if (!m || (!m[1] && m[2] === '')) cmdFail(`Coordenada inválida: ${tok}`);
+  const n = m[2] === '' || m[2] === '-' ? 0 : Number(m[2]);
+  if (!Number.isFinite(n)) cmdFail(`Coordenada inválida: ${tok}`);
+  return m[1] ? base + n : n;
+}
+const cmdXYZ = (a, i, base = [P[0], P[1], P[2]]) => [cmdCoord(a[i], base[0]), cmdCoord(a[i + 1], base[1]), cmdCoord(a[i + 2], base[2])];
+const isCoord = (t) => t !== undefined && /^~?-?\d*\.?\d*$/.test(t) && t !== '';
+function sendToFriend(pl, msg) { const c = net.conns.get(pl.id); if (c && c.ready) netSend(c.conn, msg); }
+function tpSelf(x, y, z) {
+  P[0] = x; P[1] = y; P[2] = z; V[0] = V[1] = V[2] = 0; fallPeak = null; onGround = false;
+  if (!colLoaded(Math.floor(x), Math.floor(z))) tpWait = 8;
+}
+let tpWait = 0;
+function cmdGive(pl, id, n) {
+  if (pl.self) {
+    const left = invAdd(inv, id, n);
+    if (left) { let r = left; while (r > 0) { const k = Math.min(r, maxStack(id)); dropStack(mkStack(id, k), false); r -= k; } }
+    refreshHotbar(); if (state === 'inventory' && typeof invChanged === 'function') invChanged();
+  } else sendToFriend(pl, { t: 'cmd', k: 'give', id, n });
+}
+function cmdRun(line) {
+  const a = String(line).trim().split(/\s+/), name = (a.shift() || '').toLowerCase().replace(/^minecraft:/, '');
+  if (!name) return;
+  if (!CMD_HELP[name]) cmdFail(`Comando desconhecido: /${name}. Veja /help`);
+  if (isClient() && !CMD_FREE.has(name)) cmdFail('Na sala, só o anfitrião pode usar esse comando.');
+  if (!currentWorld && name !== 'help') cmdFail('Entre num mundo para usar comandos.');
+  switch (name) {
+    case 'help': {
+      if (a[0] && CMD_HELP[a[0].replace(/^\//, '')]) return cmdOut(CMD_HELP[a[0].replace(/^\//, '')]);
+      return cmdOut('Comandos: ' + Object.keys(CMD_HELP).filter((k) => k !== 'teleport' && k !== 'experience').map((k) => '/' + k).join(' ') + '. Use /help <comando>.');
+    }
+    case 'gamemode': {
+      const m = CMD_MODES[String(a[0] || '').toLowerCase()];
+      if (m === undefined) cmdFail('Uso: ' + CMD_HELP.gamemode);
+      if (m === 3) cmdFail('O modo espectador ainda não existe no Voxelia.');
+      for (const pl of cmdTargets(a[1])) {
+        if (pl.self) setGameMode(m, true); else sendToFriend(pl, { t: 'cmd', k: 'gm', m });
+        cmdOut(pl.self ? `Seu modo de jogo agora é ${MODE_NAMES[m]}` : `Modo de jogo de ${pl.name}: ${MODE_NAMES[m]}`);
+      }
+      return;
+    }
+    case 'give': {
+      let tg = '@s', it = a[0], nTok = a[1];
+      if (isTarget(a[0]) && a[1] !== undefined) { tg = a[0]; it = a[1]; nTok = a[2]; }
+      const id = findItem(it);
+      if (id < 0) cmdFail(`Item desconhecido: ${it || '(nada)'}`);
+      const n = nTok === undefined ? 1 : Math.floor(Number(nTok));
+      if (!(n >= 1 && n <= 6400)) cmdFail('Quantidade deve ser de 1 a 6400');
+      for (const pl of cmdTargets(tg)) { cmdGive(pl, id, n); cmdOut(`Deu ${n} × ${ITEMS[id].name} para ${pl.name}`); }
+      return;
+    }
+    case 'tp': case 'teleport': {
+      if (!a.length) cmdFail('Uso: ' + CMD_HELP.tp);
+      if (isCoord(a[0])) { const [x, y, z] = cmdXYZ(a, 0); tpSelf(x, y, z); return cmdOut(`Teleportou ${myPName()} para ${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)}`); }
+      const who = cmdTargets(a[0]);
+      let dest;
+      if (a.length === 1) { dest = who[0].pos(); for (const pl of [cmdPlayers()[0]]) tpSelf(dest[0], dest[1], dest[2]); return cmdOut(`Teleportou ${myPName()} até ${who[0].name}`); }
+      if (isCoord(a[1])) dest = cmdXYZ(a, 1); else dest = cmdTargets(a[1])[0].pos();
+      for (const pl of who) { if (pl.self) tpSelf(dest[0], dest[1], dest[2]); else sendToFriend(pl, { t: 'cmd', k: 'tp', p: dest }); cmdOut(`Teleportou ${pl.name} para ${dest.map((v) => v.toFixed(1)).join(', ')}`); }
+      return;
+    }
+    case 'time': {
+      const sub = (a[0] || '').toLowerCase(), named = { day: 1000, dia: 1000, noon: 6000, 'meio-dia': 6000, night: 13000, noite: 13000, midnight: 18000, 'meia-noite': 18000, sunrise: 23000, sunset: 12000 };
+      const toDay = (t) => (((0.25 + t / 24000) % 1) + 1) % 1, ticks = () => Math.round(((dayTime - 0.25 + 1) % 1) * 24000);
+      if (sub === 'query') return cmdOut(`Hora do dia: ${ticks()} (dia ${Math.floor((currentWorld.playTime || 0) / DAY_SECONDS) + 1})`);
+      const v = named[String(a[1] || '').toLowerCase()] !== undefined ? named[String(a[1]).toLowerCase()] : Number(a[1]);
+      if (!Number.isFinite(v)) cmdFail('Uso: ' + CMD_HELP.time);
+      if (sub === 'set') dayTime = toDay(v); else if (sub === 'add') dayTime = (((dayTime + v / 24000) % 1) + 1) % 1; else cmdFail('Uso: ' + CMD_HELP.time);
+      return cmdOut(`Hora definida para ${ticks()}`);
+    }
+    case 'weather': {
+      const k = { clear: 'clear', limpo: 'clear', rain: 'rain', chuva: 'rain', thunder: 'storm', tempestade: 'storm', fog: 'fog', neblina: 'fog' }[String(a[0] || '').toLowerCase()];
+      if (!k) cmdFail('Uso: ' + CMD_HELP.weather);
+      const secs = a[1] !== undefined ? Number(a[1]) : 300 + Math.random() * 600;
+      if (!(secs > 0)) cmdFail('Duração inválida');
+      setWeather(k, secs);
+      return cmdOut(`Clima: ${WEATHER_NAMES[k]}`);
+    }
+    case 'kill': {
+      const t = a[0] || '@s';
+      if (t.startsWith('@e')) {
+        const ty = /type=([a-z_:]+)/.exec(t), only = ty ? findMob(ty[1]) : null;
+        if (ty && !only) cmdFail(`Criatura desconhecida: ${ty[1]}`);
+        const list = mobs.filter((m) => !m.puppet && (!only || m.type === only));
+        for (const m of list) killMob(m);
+        return cmdOut(`${list.length} criatura(s) eliminada(s)`);
+      }
+      for (const pl of cmdTargets(t)) { if (pl.self) { if (!dead) die('comando'); } else sendToFriend(pl, { t: 'cmd', k: 'kill' }); cmdOut(`${pl.name} foi eliminado`); }
+      return;
+    }
+    case 'clear': {
+      const pls = cmdTargets(a[0]), id = a[1] !== undefined ? findItem(a[1]) : null;
+      if (id === -1) cmdFail(`Item desconhecido: ${a[1]}`);
+      for (const pl of pls) {
+        if (pl.self) {
+          let n = 0;
+          for (let i = 0; i < inv.length; i++) if (inv[i] && (id === null || inv[i].id === id)) { n += inv[i].n; inv[i] = null; }
+          refreshHotbar(); if (state === 'inventory' && typeof invChanged === 'function') invChanged();
+          cmdOut(`Removeu ${n} item(ns) de ${pl.name}`);
+        } else { sendToFriend(pl, { t: 'cmd', k: 'clear', id }); cmdOut(`Inventário de ${pl.name} limpo`); }
+      }
+      return;
+    }
+    case 'effect': {
+      const sub = (a[0] || '').toLowerCase();
+      if (sub === 'clear') { for (const pl of cmdTargets(a[1])) { if (pl.self) { for (const k of Object.keys(effects)) delete effects[k]; refreshEffectsHud(); } else sendToFriend(pl, { t: 'cmd', k: 'effc' }); cmdOut(`Efeitos de ${pl.name} removidos`); } return; }
+      if (sub !== 'give') cmdFail('Uso: ' + CMD_HELP.effect);
+      const e = CMD_EFFECTS[String(a[2] || '').toLowerCase().replace(/^minecraft:/, '')];
+      if (!e) cmdFail(`Efeito desconhecido: ${a[2] || '(nada)'} (speed, night_vision, water_breathing, strength, regeneration, instant_health)`);
+      const secs = a[3] !== undefined ? Number(a[3]) : 30;
+      if (!(secs > 0 && secs <= 100000)) cmdFail('Duração inválida');
+      for (const pl of cmdTargets(a[1])) {
+        if (pl.self) { if (e === 'heal') { health = 20; refreshStatsHud(); } else addEffect(e, secs); } else sendToFriend(pl, { t: 'cmd', k: 'eff', e, s: secs });
+        cmdOut(`Efeito ${e === 'heal' ? 'Cura instantânea' : EFFECT_INFO[e][0]} aplicado em ${pl.name}`);
+      }
+      return;
+    }
+    case 'xp': case 'experience': {
+      let i = 0; if ((a[0] || '').toLowerCase() === 'add' || (a[0] || '').toLowerCase() === 'give') i = 1;
+      let tg = '@s'; if (isTarget(a[i])) tg = a[i++];
+      const raw = String(a[i] || ''), lv = /l$/i.test(raw) || /^levels?$/i.test(a[i + 1] || ''), n = Math.floor(Number(raw.replace(/l$/i, '')));
+      if (!Number.isFinite(n) || n === 0) cmdFail('Uso: ' + CMD_HELP.xp);
+      for (const pl of cmdTargets(tg)) {
+        if (pl.self) { if (lv) { xpLevel = Math.max(0, xpLevel + n); refreshXpBar(); } else addXp(n); } else sendToFriend(pl, { t: 'cmd', k: 'xp', n, lv: lv ? 1 : 0 });
+        cmdOut(`${n} ${lv ? 'nível(is)' : 'ponto(s) de experiência'} para ${pl.name}`);
+      }
+      return;
+    }
+    case 'summon': {
+      const type = findMob(a[0]);
+      if (!type) cmdFail(`Criatura desconhecida: ${a[0] || '(nada)'} (zombie, skeleton, cow, sheep, chicken, rabbit, villager)`);
+      const [x, y, z] = a.length >= 4 ? cmdXYZ(a, 1) : [P[0] - Math.sin(yaw) * 2, P[1], P[2] - Math.cos(yaw) * 2];
+      if (!colLoaded(Math.floor(x), Math.floor(z))) cmdFail('Esse lugar não está carregado');
+      const m = spawnMob(type, x, y + 0.01, z);
+      if (!m) cmdFail('Não deu para criar a criatura ali');
+      m.keep = true;
+      return cmdOut(`${MOB_TYPES[type].name} criado(a)`);
+    }
+    case 'setblock': case 'fill': {
+      const fill = name === 'fill', p1 = cmdXYZ(a, 0).map(Math.floor), p2 = fill ? cmdXYZ(a, 3).map(Math.floor) : p1, bt = a[fill ? 6 : 3];
+      let id = String(bt || '').toLowerCase() === 'air' || String(bt || '').toLowerCase() === 'ar' ? AIR : findItem(bt);
+      if (id > 0 && ITEMS[id] && ITEMS[id].block !== undefined) id = ITEMS[id].block;
+      if (id < 0 || !BLOCKS[id] || (id !== AIR && !BLOCKS[id].placeable)) cmdFail(`Bloco desconhecido: ${bt || '(nada)'}`);
+      const [x0, x1] = [Math.min(p1[0], p2[0]), Math.max(p1[0], p2[0])], [y0, y1] = [Math.max(0, Math.min(p1[1], p2[1])), Math.min(WY - 1, Math.max(p1[1], p2[1]))], [z0, z1] = [Math.min(p1[2], p2[2]), Math.max(p1[2], p2[2])];
+      const vol = (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1);
+      if (vol > 32768) cmdFail(`Área grande demais (${vol} blocos; o máximo é 32768)`);
+      const list = [];
+      for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+        if (!colLoaded(x, z) || getBlock(x, y, z) === id) continue;
+        const k = `${x},${y},${z}`; if (containers.has(k)) containers.delete(k);
+        list.push([x, y, z, id]);
+      }
+      if (!list.length) cmdFail('Nada mudou (o bloco já era esse ou a área não está carregada)');
+      applyBlockList(list, true);
+      return cmdOut(fill ? `${list.length} bloco(s) preenchido(s)` : 'Bloco alterado');
+    }
+    case 'seed': return cmdOut(`Semente: [${currentWorld.seed}]`);
+    case 'spawnpoint': case 'setworldspawn': {
+      const [x, , z] = a.length >= 3 ? cmdXYZ(a, 0) : [P[0], P[1], P[2]];
+      spawnOrigin = [Math.floor(x), Math.floor(z)]; currentWorld.spawn = spawnOrigin.slice(); bedSpawn = null;
+      return cmdOut(`Ponto de renascimento: ${spawnOrigin[0]}, ${spawnOrigin[1]}`);
+    }
+    case 'gamerule': {
+      gameRules.keepInventory = keepInv;
+      const key = Object.keys(gameRules).find((k) => k.toLowerCase() === String(a[0] || '').toLowerCase());
+      if (!key) cmdFail('Regras: ' + Object.keys(gameRules).join(', '));
+      if (a[1] === undefined) return cmdOut(`${key} = ${gameRules[key]}`);
+      const v = String(a[1]).toLowerCase(); if (v !== 'true' && v !== 'false') cmdFail('Use true ou false');
+      gameRules[key] = v === 'true';
+      if (key === 'keepInventory') keepInv = gameRules[key];
+      if (key === 'doWeatherCycle' && gameRules[key] && weather.t > 1e8) weather.t = 300;
+      return cmdOut(`Regra ${key} agora é ${gameRules[key]}`);
+    }
+    case 'say': { const msg = a.join(' ').slice(0, 100); if (!msg) cmdFail('Uso: /say <mensagem>'); return sysMsg(`[${myPName()}] ${msg}`); }
+    case 'me': {
+      const msg = a.join(' ').slice(0, 100); if (!msg) cmdFail('Uso: /me <ação>');
+      if (isClient()) return toHost({ t: 'chat', msg: `* ${myPName()} ${msg}` });
+      return sysMsg(`* ${myPName()} ${msg}`);
+    }
+    case 'list': { const n = cmdPlayers(); return cmdOut(`${n.length} jogador(es): ${n.map((p) => p.name).join(', ')}`); }
+  }
+}
+function runCommand(line) {
+  cmdHistory.push('/' + line); if (cmdHistory.length > 50) cmdHistory.shift(); cmdHistPos = -1;
+  try { cmdRun(line); } catch (err) { if (err instanceof CmdError) cmdOut(err.message, true); else { console.warn('comando', err); cmdOut('Erro ao executar o comando', true); } }
+}
+// o amigo recebe o que o anfitrião mandou por comando
+function cmdClientRecv(m) {
+  if (m.t !== 'cmd') return false;
+  switch (m.k) {
+    case 'give': if (ITEMS[m.id] && m.n > 0) { cmdGive({ self: true }, m.id, Math.min(6400, m.n | 0)); cmdOut(`Você recebeu ${m.n} × ${ITEMS[m.id].name}`); } break;
+    case 'gm': if (m.m >= 0 && m.m <= 2) { setGameMode(m.m, true); cmdOut(`Seu modo de jogo agora é ${MODE_NAMES[m.m]}`); } break;
+    case 'tp': if (Array.isArray(m.p) && m.p.every(Number.isFinite)) tpSelf(m.p[0], m.p[1], m.p[2]); break;
+    case 'kill': if (!dead) die('comando'); break;
+    case 'clear': for (let i = 0; i < inv.length; i++) if (inv[i] && (m.id === null || m.id === undefined || inv[i].id === m.id)) inv[i] = null; refreshHotbar(); break;
+    case 'eff': if (m.e === 'heal') { health = 20; refreshStatsHud(); } else if (EFFECT_INFO[m.e]) addEffect(m.e, Math.min(100000, +m.s || 30)); break;
+    case 'effc': for (const k of Object.keys(effects)) delete effects[k]; refreshEffectsHud(); break;
+    case 'xp': if (m.lv) { xpLevel = Math.max(0, xpLevel + (m.n | 0)); refreshXpBar(); } else addXp(m.n | 0); break;
+  }
+  return true;
+}
+{ const _cr2 = clientRecv2; clientRecv2 = function (m) { if (cmdClientRecv(m)) return; _cr2(m); }; }
+// sugestões enquanto digita (Tab completa; toque/clique escolhe)
+const cmdHintsEl = $('cmdHints');
+function cmdSuggest(text) {
+  if (!text.startsWith('/')) return [];
+  const parts = text.slice(1).split(' '), cur = parts[parts.length - 1].toLowerCase(), i = parts.length - 1, c = parts[0].toLowerCase();
+  const pre = (list) => list.filter((s) => s.toLowerCase().startsWith(cur) && s.toLowerCase() !== cur).slice(0, 8);
+  const tg = () => ['@s', '@a', '@p', '@r', ...cmdPlayers().map((p) => p.name)];
+  const items = () => ITEM_KEY_LIST.filter((k) => k.startsWith(cur.replace(/^minecraft:/, ''))).slice(0, 8);
+  const blocks = () => ['air', ...ITEM_KEY_LIST.filter((k) => ITEMS[ITEM_KEYS.get(k)].kind === 'block')].filter((k) => k.startsWith(cur)).slice(0, 8);
+  if (i === 0) return pre(Object.keys(CMD_HELP).map((k) => k));
+  const sw = {
+    gamemode: [['survival', 'creative', 'adventure'], tg()], give: [tg(), null], tp: [tg(), tg()], teleport: [tg(), tg()],
+    time: [['set', 'add', 'query'], (parts[1] || '') === 'query' ? ['daytime'] : ['day', 'noon', 'night', 'midnight']], weather: [['clear', 'rain', 'thunder']],
+    kill: [[...tg(), '@e', '@e[type=zombie]', '@e[type=skeleton]']], clear: [tg(), null], effect: [['give', 'clear'], tg(), Object.keys(CMD_EFFECTS).filter((k) => /_|^[a-z]+$/.test(k) && !/[ãç]/.test(k)).slice(0, 6)],
+    xp: [['add'], tg()], experience: [['add'], tg()], summon: [Object.keys(MOB_KEYS_EN)], gamerule: [Object.keys(gameRules), ['true', 'false']], help: [Object.keys(CMD_HELP)],
+  }[c];
+  if (c === 'give' && i === 2 || (c === 'give' && i === 1 && !isTarget(parts[1]) && cur.length > 0 && !tg().some((t) => t.toLowerCase().startsWith(cur)))) return items();
+  if (c === 'clear' && i === 2) return items();
+  if (c === 'setblock' && i === 4) return blocks();
+  if (c === 'fill' && i === 7) return blocks();
+  const opts = sw && sw[i - 1];
+  return opts ? pre(opts) : [];
+}
+function refreshCmdHints() {
+  const text = chatInputEl.value, list = cmdSuggest(text);
+  cmdHintsEl.textContent = '';
+  cmdHintsEl.hidden = !list.length;
+  for (const s of list) {
+    const b = document.createElement('button'); b.className = 'cmd-hint'; b.type = 'button'; b.textContent = s; b.dataset.nolock = '';
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); applyCmdHint(s); });
+    cmdHintsEl.append(b);
+  }
+}
+function applyCmdHint(s) {
+  const v = chatInputEl.value, k = v.lastIndexOf(' ');
+  chatInputEl.value = (k < 0 ? '/' : v.slice(0, k + 1)) + s + ' ';
+  chatInputEl.focus(); refreshCmdHints();
+}
+chatInputEl.addEventListener('input', refreshCmdHints);
+chatInputEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') { e.preventDefault(); const first = cmdHintsEl.querySelector('.cmd-hint'); if (first) applyCmdHint(first.textContent); }
+  else if (e.key === 'ArrowUp' && cmdHistory.length) { e.preventDefault(); cmdHistPos = cmdHistPos < 0 ? cmdHistory.length - 1 : Math.max(0, cmdHistPos - 1); chatInputEl.value = cmdHistory[cmdHistPos]; refreshCmdHints(); }
+  else if (e.key === 'ArrowDown' && cmdHistPos >= 0) { e.preventDefault(); cmdHistPos++; if (cmdHistPos >= cmdHistory.length) { cmdHistPos = -1; chatInputEl.value = ''; } else chatInputEl.value = cmdHistory[cmdHistPos]; refreshCmdHints(); }
+}, true);
+
+// ---------------------------------------------------------------------
+// V3.3: skins no formato do Minecraft (PNG 64×64, ou 64×32 antigo; também em tamanhos múltiplos, como
+// 512×512). A skin é convertida para o molde interno do personagem (cabeça, tronco, braços e pernas
+// direitos e esquerdos), com a segunda camada (chapéu, jaqueta, mangas, calças) por cima. Braços finos
+// (Alex) são detectados e podem ser trocados. Fica salva no aparelho (e na conta, se entrar com Google)
+// e os amigos da sala veem a sua skin.
+// ---------------------------------------------------------------------
+const skinDefaultCanvas = document.createElement('canvas');
+skinDefaultCanvas.width = skinDefaultCanvas.height = 64;
+skinDefaultCanvas.getContext('2d').drawImage(skinCanvas, 0, 0);
+const MC_PARTS = {                                   // [u, v, w, h, d] da camada de baixo e de cima
+  head: [[0, 0, 8, 8, 8], [32, 0, 8, 8, 8]], body: [[16, 16, 8, 12, 4], [16, 32, 8, 12, 4]],
+  arm: [[40, 16, 4, 12, 4], [40, 32, 4, 12, 4]], armL: [[32, 48, 4, 12, 4], [48, 48, 4, 12, 4]],
+  leg: [[0, 16, 4, 12, 4], [0, 32, 4, 12, 4]], legL: [[16, 48, 4, 12, 4], [0, 48, 4, 12, 4]],
+};
+// região de cada face na ordem do molde: +x (lado direito), -x, topo, base, costas, frente; rot = gira 180°
+function mcFace(u, v, w, h, d, f) {
+  switch (f) {
+    case 0: return [u, v + d, d, h, false];
+    case 1: return [u + d + w, v + d, d, h, false];
+    case 2: return [u + d, v, w, d, true];
+    case 3: return [u + d + w, v, w, d, true];
+    case 4: return [u + d + w + d, v + d, w, h, false];
+    default: return [u + d, v + d, w, h, false];
+  }
+}
+let mySkin = null;                                   // { src (PNG 64×64 normalizado), slim, canvas (molde interno) }
+function skinFromImage(img) {                        // -> { mc: canvas 64×64 (RGBA), legacy, slimGuess }
+  const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
+  if (!W || W % 64 || !(H === W || H * 2 === W)) throw new Error('A skin precisa ter 64×64 ou 64×32 pixels (ou um múltiplo, como 128×128).');
+  const sc = W / 64, legacy = H * 2 === W, rows = legacy ? 32 : 64;
+  const src = document.createElement('canvas'); src.width = W; src.height = H;
+  const sg = src.getContext('2d', { willReadFrequently: true }); sg.drawImage(img, 0, 0);
+  const sd = sg.getImageData(0, 0, W, H).data;
+  const mc = document.createElement('canvas'); mc.width = mc.height = 64;
+  const mg = mc.getContext('2d'), out = mg.createImageData(64, 64), o = out.data;
+  let anyAlpha = false;
+  for (let y = 0; y < rows; y++) for (let x = 0; x < 64; x++) {
+    const sx = Math.min(W - 1, Math.floor((x + 0.5) * sc)), sy = Math.min(H - 1, Math.floor((y + 0.5) * sc)), i = (sy * W + sx) * 4, j = (y * 64 + x) * 4;
+    o[j] = sd[i]; o[j + 1] = sd[i + 1]; o[j + 2] = sd[i + 2]; o[j + 3] = sd[i + 3];
+    if (sd[i + 3] < 250) anyAlpha = true;
+  }
+  if (!anyAlpha) {                                   // JPG ou PNG sem transparência: fundo branco/preto da 2ª camada vira transparente
+    const over = [[32, 0, 32, 16], [16, 32, 24, 16], [40, 32, 16, 16], [0, 32, 16, 16], [48, 48, 16, 16], [0, 48, 16, 16]];
+    for (const [x0, y0, w, h] of over) for (let y = y0; y < y0 + h && y < rows; y++) for (let x = x0; x < x0 + w; x++) {
+      const j = (y * 64 + x) * 4, r = o[j], g = o[j + 1], b = o[j + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      if ((mn > 228 && mx - mn < 24) || mx < 12) o[j + 3] = 0;
+    }
+  }
+  mg.putImageData(out, 0, 0);
+  let slim = true;                                   // braços finos: a 4ª coluna das costas do braço direito fica vazia
+  for (let y = 20; y < 32 && slim; y++) for (let x = 54; x < 56; x++) { const j = (y * 64 + x) * 4; if (o[j + 3] > 10 && !(o[j] > 228 && o[j + 1] > 228 && o[j + 2] > 228)) { slim = false; break; } }
+  if (legacy) slim = false;
+  return { mc, legacy, slimGuess: slim };
+}
+function skinToInternal(mc, slim, legacy) {         // molde do Minecraft -> molde interno do Voxelia
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  const tmp = document.createElement('canvas'), tg = tmp.getContext('2d');
+  const blit = (part, layer, mirror) => {
+    const src = legacy && (part === 'armL' || part === 'legL') ? (part === 'armL' ? 'arm' : 'leg') : part;
+    if (legacy && layer === 1 && part !== 'head') return;
+    const [u, v, w0, h, d] = MC_PARTS[src][layer], w = (src === 'arm' || src === 'armL') && slim ? 3 : w0;
+    for (let f = 0; f < 6; f++) {
+      const sf = mirror && f < 2 ? 1 - f : f;                 // perna/braço esquerdo espelhado (skins antigas)
+      const [sx, sy, sw, sh, rot] = mcFace(u, v, w, h, d, sf), [dx, dy, dw, dh] = SKIN_RECTS[part][f];
+      tmp.width = dw; tmp.height = dh; tg.imageSmoothingEnabled = false; tg.clearRect(0, 0, dw, dh);
+      tg.save();
+      const flipX = rot !== !!mirror, flipY = rot;
+      tg.translate(flipX ? dw : 0, flipY ? dh : 0); tg.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+      tg.drawImage(mc, sx, sy, sw, sh, 0, 0, dw, dh);
+      tg.restore();
+      g.drawImage(tmp, dx, dy);
+    }
+  };
+  for (const part of Object.keys(MC_PARTS)) {
+    const mirror = legacy && (part === 'armL' || part === 'legL');
+    blit(part, 0, mirror); blit(part, 1, mirror);
+  }
+  return c;
+}
+function applyMySkin() {
+  const g = skinCanvas.getContext('2d');
+  g.clearRect(0, 0, 64, 64); g.drawImage(mySkin ? mySkin.canvas : skinDefaultCanvas, 0, 0);
+  skinTex.needsUpdate = true;
+  if (typeof drawPaperdoll === 'function') drawPaperdoll();
+  drawSkinPreview();
+}
+const mySkinPacket = () => (mySkin ? mySkin.packet : '');
+function setMySkin(src, slim, save = true) {        // src = PNG 64×64 do Minecraft (data URL)
+  return new Promise((res, rej) => {
+    if (!src) { mySkin = null; if (save) store.set('skin', null); applyMySkin(); res(null); return; }
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const r = skinFromImage(img), canvas = skinToInternal(r.mc, slim === undefined ? r.slimGuess : !!slim, r.legacy);
+        mySkin = { src: r.mc.toDataURL('image/png'), slim: slim === undefined ? r.slimGuess : !!slim, legacy: r.legacy, canvas, packet: canvas.toDataURL('image/png') };
+        if (save) store.set('skin', { src: mySkin.src, slim: mySkin.slim });
+        applyMySkin(); res(mySkin);
+      } catch (err) { rej(err); }
+    };
+    img.onerror = () => rej(new Error('Não deu para abrir essa imagem.'));
+    img.src = src;
+  });
+}
+function drawSkinPreview() {
+  const cv = $('skinPreview'); if (!cv) return;
+  const g = cv.getContext('2d'), S = 5, W = cv.width; g.clearRect(0, 0, W, cv.height); g.imageSmoothingEnabled = false;
+  const part = (name, f, x, y) => { const r = SKIN_RECTS[name][f]; g.drawImage(skinCanvas, r[0], r[1], r[2], r[3], x, y, r[2] * S, r[3] * S); };
+  const view = (cx, back) => {
+    const f = back ? 4 : 5, top = 14;
+    part('head', f, cx - 4 * S, top); part('body', f, cx - 4 * S, top + 8 * S);
+    part(back ? 'armL' : 'arm', f, cx - 8 * S, top + 8 * S); part(back ? 'arm' : 'armL', f, cx + 4 * S, top + 8 * S);
+    part(back ? 'legL' : 'leg', f, cx - 4 * S, top + 20 * S); part(back ? 'leg' : 'legL', f, cx, top + 20 * S);
+  };
+  view(W * 0.27, false); view(W * 0.73, true);
+}
+function refreshSkinUi(msg, err) {
+  if (!$('skinStatus')) return;
+  $('skinArmsBtn').textContent = `Braços: ${mySkin && mySkin.slim ? 'finos (Alex)' : 'largos (Steve)'}`;
+  $('skinArmsBtn').disabled = !mySkin || mySkin.legacy; $('skinResetBtn').disabled = !mySkin;
+  $('skinStatus').textContent = msg || (mySkin ? 'Sua skin está ativa. Os amigos na sala também veem.' : 'Use uma skin do Minecraft: PNG de 64×64 (ou 64×32), como as dos sites de skins.');
+  $('skinStatus').classList.toggle('err', !!err);
+  drawSkinPreview();
+}
+{
+  const saved = store.get('skin', null);
+  if (saved && typeof saved.src === 'string' && saved.src.startsWith('data:image/')) setMySkin(saved.src, saved.slim, false).then(() => refreshSkinUi()).catch(() => { store.set('skin', null); });
+}
+$('skinPickBtn').addEventListener('click', (e) => { e.stopPropagation(); $('skinFile').value = ''; $('skinFile').click(); });
+$('skinFile').addEventListener('change', () => {
+  const f = $('skinFile').files && $('skinFile').files[0]; if (!f) return;
+  if (f.size > 4e6) { refreshSkinUi('Arquivo grande demais (máximo 4 MB).', true); return; }
+  const rd = new FileReader();
+  rd.onload = () => setMySkin(String(rd.result)).then(() => { refreshSkinUi(); if (typeof accountSaveSkin === 'function') accountSaveSkin(); }).catch((err) => refreshSkinUi(err.message, true));
+  rd.readAsDataURL(f);
+});
+$('skinArmsBtn').addEventListener('click', (e) => { e.stopPropagation(); if (!mySkin) return; setMySkin(mySkin.src, !mySkin.slim).then(() => { refreshSkinUi(); if (typeof accountSaveSkin === 'function') accountSaveSkin(); }); });
+$('skinResetBtn').addEventListener('click', (e) => { e.stopPropagation(); setMySkin(null).then(() => { refreshSkinUi(); if (typeof accountSaveSkin === 'function') accountSaveSkin(); }); });
+$('profileBtn').addEventListener('click', (e) => { e.stopPropagation(); titleView = 'profile'; refreshSkinUi(); if (typeof refreshAccountUi === 'function') refreshAccountUi(); refreshOverlay(); });
+$('profileBackBtn').addEventListener('click', (e) => { e.stopPropagation(); titleView = 'main'; refreshOverlay(); });
+// skins dos amigos: a imagem do molde interno chega pela sala
+const okSkinPacket = (s) => typeof s === 'string' && s.startsWith('data:image/png;base64,') && s.length < 60000;
+function skinTexFor(pl, fallback) {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  c.getContext('2d').drawImage(fallback, 0, 0);
+  const tex = pixelTex(c); pl.skinCv = c;
+  if (okSkinPacket(pl.skin)) {
+    const img = new Image();
+    img.onload = () => { const g = c.getContext('2d'); g.clearRect(0, 0, 64, 64); g.drawImage(img, 0, 0); tex.needsUpdate = true; };
+    img.src = pl.skin;
+  }
+  return tex;
+}
+
+// ---------------------------------------------------------------------
+// V3.3: conta com Google (Firebase Authentication). O login fica guardado no aparelho; a conta tem um
+// nome de jogador único (3–16: letras, números ou _) e a skin. O nome da conta é o nome usado nas
+// salas, e o anfitrião guarda o inventário de quem tem conta pelo id da conta (vale em qualquer aparelho).
+// Dados: usuarios/<uid> { nome, skin, magro } · nomes/<nome em minúsculas> = uid (reserva).
+// ---------------------------------------------------------------------
+const ACCT_NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
+async function loadAccountFb() {
+  if (acct.fb) return acct.fb;
+  const [A, U, D] = await loadFbMods();
+  const app = A.getApps().find((a) => a.name === 'voxelia-conta') || A.initializeApp(FB_CONFIG, 'voxelia-conta');
+  const auth = U.getAuth(app);
+  acct.fb = { A, U, D, app, auth, db: D.getDatabase(app) };
+  U.onAuthStateChanged(auth, (u) => accountUser(u));
+  if (U.getRedirectResult) U.getRedirectResult(auth).catch((err) => refreshAccountUi(acctErr(err), true));
+  return acct.fb;
+}
+const acctRef = (path) => acct.fb.D.ref(acct.fb.db, path);
+function acctErr(err) {
+  const c = String((err && (err.code || err.message)) || err || '');
+  if (/operation-not-allowed|admin-restricted/.test(c)) return 'O login com Google não está ativado no Firebase (Authentication → Método de login → Google).';
+  if (/unauthorized-domain/.test(c)) return 'Este site não está nos domínios autorizados do Firebase (Authentication → Configurações).';
+  if (/popup-closed|cancelled-popup|user-cancelled/.test(c)) return 'Login cancelado.';
+  if (/network|offline|timeout|fb-load/i.test(c)) return 'Sem conexão com o Firebase. Tente de novo.';
+  if (/permission/i.test(c)) return 'O Firebase recusou: confira as regras do Realtime Database.';
+  return 'Não deu para entrar: ' + (err && err.message ? err.message : c);
+}
+async function accountUser(u) {
+  acct.user = u || null; acct.name = ''; acct.ready = !u;
+  if (u) {
+    store.set('acct.on', true);
+    try {
+      const snap = await withTimeout(acct.fb.D.get(acctRef('usuarios/' + u.uid)), 12000, 'o Firebase não respondeu');
+      const v = snap.val() || {};
+      if (typeof v.nome === 'string' && ACCT_NAME_RE.test(v.nome)) acct.name = v.nome;
+      if (typeof v.skin === 'string' && v.skin.startsWith('data:image/png')) { if (!mySkin || mySkin.src !== v.skin) await setMySkin(v.skin, !!v.magro).catch(() => {}); }
+      else if (v.skin === '' && mySkin) await setMySkin(null).catch(() => {});
+    } catch (err) { refreshAccountUi(acctErr(err), true); }
+    acct.ready = true;
+  }
+  refreshAccountUi(); if (typeof refreshSkinUi === 'function') refreshSkinUi();
+  if (titleView === 'mp') refreshMpName();
+}
+async function accountLogin() {
+  if (acct.busy) return;
+  acct.busy = true; refreshAccountUi('Abrindo o Google…');
+  try {
+    const fb = await loadAccountFb(), prov = new fb.U.GoogleAuthProvider();
+    try { await fb.U.signInWithPopup(fb.auth, prov); }
+    catch (err) {
+      if (/popup-blocked|operation-not-supported|web-storage/.test(String(err && err.code))) { await fb.U.signInWithRedirect(fb.auth, prov); return; }
+      throw err;
+    }
+  } catch (err) { refreshAccountUi(acctErr(err), true); }
+  finally { acct.busy = false; $('acctLoginBtn').disabled = false; }
+}
+async function accountLogout() {
+  if (!acct.fb) return;
+  try { await acct.fb.U.signOut(acct.fb.auth); } catch (err) { /* ok */ }
+  store.set('acct.on', false); acct.user = null; acct.name = '';
+  refreshAccountUi('Você saiu da conta.');
+}
+async function accountSetName(nm) {
+  nm = String(nm || '').trim();
+  if (!acct.user) return;
+  if (!ACCT_NAME_RE.test(nm)) { refreshAccountUi('O nome precisa ter de 3 a 16 caracteres: letras, números ou _ (sem espaço nem acento).', true); return; }
+  if (nm === acct.name) { refreshAccountUi('Esse já é o seu nome.'); return; }
+  const D = acct.fb.D, uid = acct.user.uid, key = nm.toLowerCase(), old = acct.name;
+  refreshAccountUi('Salvando o nome…');
+  try {
+    const cur = (await withTimeout(D.get(acctRef('nomes/' + key)), 12000)).val();
+    if (cur && cur !== uid) { refreshAccountUi(`O nome "${nm}" já é de outra pessoa.`, true); return; }
+    if (!cur) await withTimeout(D.set(acctRef('nomes/' + key), uid), 12000);
+    await withTimeout(D.set(acctRef(`usuarios/${uid}/nome`), nm), 12000);
+    if (old && old.toLowerCase() !== key) D.remove(acctRef('nomes/' + old.toLowerCase())).catch(() => {});
+    acct.name = nm; store.set('mp.name', nm);
+    refreshAccountUi(`Pronto! Seu nome agora é ${nm}.`);
+    accountSaveSkin();
+  } catch (err) { refreshAccountUi(/permission/i.test(String(err && (err.code || err.message))) ? `O nome "${nm}" já é de outra pessoa (ou as regras do banco não deixaram).` : acctErr(err), true); }
+}
+function accountSaveSkin() {
+  if (!acct.user || !acct.name || !acct.fb) return;
+  const src = mySkin ? mySkin.src : '';
+  if (src.length >= 20000) { refreshSkinUi('A skin ficou só neste aparelho (o arquivo é grande demais para a conta).', true); return; }
+  const D = acct.fb.D, uid = acct.user.uid;
+  D.set(acctRef(`usuarios/${uid}/skin`), src).then(() => D.set(acctRef(`usuarios/${uid}/magro`), !!(mySkin && mySkin.slim))).catch(() => {});
+}
+function refreshAccountUi(msg, err) {
+  if (!$('acctStatus')) return;
+  const on = !!acct.user;
+  $('acctLoginBtn').hidden = on; $('acctLogoutBtn').hidden = !on; $('acctNameRow').hidden = !on;
+  $('acctLoginBtn').disabled = acct.busy;
+  if (on && document.activeElement !== $('acctName')) $('acctName').value = acct.name;
+  const who = on ? (acct.user.email || acct.user.displayName || 'conta Google') : '';
+  $('acctStatus').textContent = msg || (!on ? 'Você joga como convidado. Entre com o Google para guardar seu nome e sua skin na conta.'
+    : !acct.ready ? `Conectado (${who}). Carregando o perfil…`
+    : acct.name ? `Conectado como ${acct.name} (${who}). Esse é o seu nome nas salas.` : `Conectado (${who}). Escolha seu nome de jogador:`);
+  $('acctStatus').classList.toggle('err', !!err);
+}
+function refreshMpName() {
+  const inp = $('mpName');
+  if (acct.user && acct.name) { inp.value = acct.name; inp.disabled = true; inp.title = 'Nome da sua conta (mude em Perfil e skin)'; }
+  else { inp.disabled = false; inp.title = ''; }
+}
+function acctPid(uid) {                                 // id do jogador para o anfitrião guardar o inventário (12 letras/números)
+  let h1 = 0x811c9dc5, h2 = 0x1234567;
+  for (let i = 0; i < uid.length; i++) { const c = uid.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = Math.imul(h2 ^ c, 2246822519) >>> 0; }
+  return ('g' + h1.toString(36) + h2.toString(36) + '00000000000').slice(0, 12);
+}
+$('acctLoginBtn').addEventListener('click', (e) => { e.stopPropagation(); accountLogin(); });
+$('acctLogoutBtn').addEventListener('click', (e) => { e.stopPropagation(); accountLogout(); });
+$('acctNameBtn').addEventListener('click', (e) => { e.stopPropagation(); accountSetName($('acctName').value); });
+$('acctName').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); accountSetName($('acctName').value); } });
+$('profileBtn').addEventListener('click', () => { loadAccountFb().catch(() => {}); });   // já deixa o Firebase pronto para o clique em "Entrar"
+$('mpBtn').addEventListener('click', () => refreshMpName());
+if (store.get('acct.on', false)) loadAccountFb().catch(() => {});   // volta logado
 
 function frame(now) {
   requestAnimationFrame(frame);
