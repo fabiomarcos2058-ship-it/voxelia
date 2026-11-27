@@ -973,6 +973,9 @@
 //        amigos + login anônimo; funciona em redes que bloqueiam a conexão direta. Mensagens juntadas a
 //        cada 25 ms, dados binários em base64, sessão por entrada (recados velhos são ignorados), a sala
 //        some sozinha se o anfitrião cair. Se o Firebase falhar, o jogo usa a conexão direta (PeerJS).
+//  v3.3b Conta à prova de falha: se o perfil não carregar (sem internet, Firebase fora), nada é gravado nem
+//        apagado na conta; o nome fica guardado no aparelho; nome não fica preso sem dono; quem volta logado
+//        espera o login antes de entrar/criar sala (mesmo nome e inventário); nova tentativa automática.
 //  v3.3  Skins no formato do Minecraft (PNG/JPG 64×64, 64×32 ou múltiplos; 2ª camada; braços finos;
 //        braço e perna esquerdos próprios), tela "Perfil e skin", skins vistas pelos amigos. Conta com
 //        Google (nome de jogador único, skin na conta, id fixo para o anfitrião guardar o inventário).
@@ -10198,7 +10201,7 @@ const net = {
 const toU8 = (d) => (d instanceof Uint8Array ? d : d instanceof ArrayBuffer ? new Uint8Array(d) : ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : null);
 const isClient = () => net.role === 'client', isHost = () => net.role === 'host';
 const cleanPName = (s) => String(s || '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 16);
-const acct = { fb: null, user: null, name: '', busy: false, ready: false };      // V3.3: conta Google (ver mais abaixo)
+const acct = { fb: null, user: null, name: '', busy: false, ready: false, loaded: false, settle: null };      // V3.3: conta Google (ver mais abaixo)
 const myPName = () => net.myName || (acct.user && acct.name) || cleanPName(store.get('mp.name', '')) || 'Jogador';
 const myPColor = () => (net.myColor !== undefined ? net.myColor : clamp(Number(store.get('mp.color', 0)) | 0, 0, PCOLORS.length - 1));
 function myPid() { if (acct.user) return acctPid(acct.user.uid); let p = store.get('mp.pid', ''); if (!/^[a-z0-9]{12}$/.test(p)) { p = Array.from({ length: 12 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join(''); store.set('mp.pid', p); } return p; }
@@ -10655,6 +10658,8 @@ async function openRoom(tries = 0, direct = false) {
   const btn = $('openRoomBtn'); btn.disabled = true; btn.textContent = 'Abrindo a sala…';
   const reset = () => { btn.disabled = false; btn.textContent = '👥 Abrir para amigos'; };
   let Peer = null, via = 'p2p';
+  await acctSettled();   // quem voltou logado espera o login ser reconhecido (mesmo nome e inventário)
+  if (!currentWorld || net.role) { reset(); return; }
   if (!direct) { try { await loadFirebase(); Peer = FirebasePeer; via = 'fb'; net.fbWhy = ''; } catch (err) { net.fbWhy = netErr({ type: fbErrType(err) }); } }
   if (!Peer) { try { Peer = await loadPeerLib(); } catch (err) { reset(); showRoomError(net.fbWhy || err.message); return; } }
   if (!currentWorld || net.role) { reset(); return; }
@@ -10792,6 +10797,8 @@ async function joinRoom(code) {
   const say = (txt, err) => { $('mpStatus').textContent = txt; $('mpStatus').classList.toggle('err', !!err); };
   if (code.length !== 6) { say('O código da sala tem 6 letras ou números.', true); return; }
   if (net.role || net.joining) return;
+  net.joining = true; say('Conferindo a conta…'); await acctSettled(); net.joining = false;
+  if (net.role) return;
   const name = (acct.user && acct.name) || cleanPName($('mpName').value) || 'Jogador'; store.set('mp.name', name);
   net.myName = name; net.myColor = clamp(Number(store.get('mp.color', 0)) | 0, 0, PCOLORS.length - 1);
   net.joining = true; $('mpJoinBtn').disabled = true; say('Procurando a sala…');
@@ -11859,21 +11866,46 @@ function acctErr(err) {
   if (/permission/i.test(c)) return 'O Firebase recusou: confira as regras do Realtime Database.';
   return 'Não deu para entrar: ' + (err && err.message ? err.message : c);
 }
+const acctCacheGet = (uid) => { try { const c = JSON.parse(localStorage.getItem('voxelia.acct.cache') || 'null'); return c && c.uid === uid ? c : null; } catch (err) { return null; } };
+const acctCacheSet = (uid, nome) => { try { localStorage.setItem('voxelia.acct.cache', JSON.stringify({ uid, nome })); } catch (err) { /* ok */ } };
+// V3.3b: uma leitura que falha (sem internet, Firebase lento) NUNCA vale como "conta vazia": nada é
+// gravado na conta até o perfil ter sido lido de verdade, e o nome guardado no aparelho segue valendo.
+async function accountLoadProfile(u, tries) {
+  try {
+    const snap = await withTimeout(acct.fb.D.get(acctRef('usuarios/' + u.uid)), 12000, 'o Firebase não respondeu');
+    if (!acct.user || acct.user.uid !== u.uid) return;
+    const v = snap.val() || {};
+    if (typeof v.nome === 'string' && ACCT_NAME_RE.test(v.nome)) { acct.name = v.nome; acctCacheSet(u.uid, v.nome); }
+    if (typeof v.skin === 'string' && v.skin.startsWith('data:image/png')) { if (!mySkin || mySkin.src !== v.skin) await setMySkin(v.skin, !!v.magro).catch(() => {}); }
+    acct.loaded = true;
+    if (acct.name && !(typeof v.skin === 'string' && v.skin.startsWith('data:image/png')) && mySkin) accountSaveSkin();   // a conta não tinha skin: sobe a deste aparelho (nunca apaga a local)
+  } catch (err) {
+    refreshAccountUi(acctErr(err) + ' (seu nome e sua skin continuam guardados; nada foi alterado na conta)', true);
+    if (tries < 4 && acct.user && acct.user.uid === u.uid) setTimeout(() => { if (acct.user && acct.user.uid === u.uid && !acct.loaded) accountLoadProfile(u, tries + 1).then(() => { refreshAccountUi(); refreshSkinUi && refreshSkinUi(); if (titleView === 'mp') refreshMpName(); }); }, 5000 * (tries + 1));
+  }
+}
 async function accountUser(u) {
-  acct.user = u || null; acct.name = ''; acct.ready = !u;
+  acct.user = u || null; acct.name = ''; acct.loaded = false; acct.ready = !u;
+  let done; acct.settle = new Promise((r) => { done = r; });
   if (u) {
     store.set('acct.on', true);
-    try {
-      const snap = await withTimeout(acct.fb.D.get(acctRef('usuarios/' + u.uid)), 12000, 'o Firebase não respondeu');
-      const v = snap.val() || {};
-      if (typeof v.nome === 'string' && ACCT_NAME_RE.test(v.nome)) acct.name = v.nome;
-      if (typeof v.skin === 'string' && v.skin.startsWith('data:image/png')) { if (!mySkin || mySkin.src !== v.skin) await setMySkin(v.skin, !!v.magro).catch(() => {}); }
-      else if (v.skin === '' && mySkin) await setMySkin(null).catch(() => {});
-    } catch (err) { refreshAccountUi(acctErr(err), true); }
+    const c = acctCacheGet(u.uid); if (c && ACCT_NAME_RE.test(c.nome)) acct.name = c.nome;   // nome guardado: vale já, até a leitura chegar
+    refreshAccountUi('Conectado. Carregando o perfil…');
+    await accountLoadProfile(u, 0);
     acct.ready = true;
   }
+  done();
   refreshAccountUi(); if (typeof refreshSkinUi === 'function') refreshSkinUi();
   if (titleView === 'mp') refreshMpName();
+}
+// Quem voltou logado: espera o login do aparelho ser reconhecido antes de entrar/criar sala,
+// senão entraria como visitante (outro nome e outro inventário). Espera no máximo 8 s.
+async function acctSettled() {
+  if (!store.get('acct.on', false)) return;
+  if (!acct.fb) await loadAccountFb().catch(() => {});
+  const t0 = Date.now();
+  while (!acct.settle && Date.now() - t0 < 8000) await new Promise((r) => setTimeout(r, 100));
+  if (acct.settle) await Promise.race([acct.settle, new Promise((r) => setTimeout(r, 8000))]);
 }
 async function accountLogin() {
   if (acct.busy) return;
@@ -11897,6 +11929,7 @@ async function accountLogout() {
 async function accountSetName(nm) {
   nm = String(nm || '').trim();
   if (!acct.user) return;
+  if (!acct.loaded) { refreshAccountUi('O perfil da conta ainda não carregou. Espere alguns segundos e tente de novo (nada foi alterado).', true); return; }
   if (!ACCT_NAME_RE.test(nm)) { refreshAccountUi('O nome precisa ter de 3 a 16 caracteres: letras, números ou _ (sem espaço nem acento).', true); return; }
   if (nm === acct.name) { refreshAccountUi('Esse já é o seu nome.'); return; }
   const D = acct.fb.D, uid = acct.user.uid, key = nm.toLowerCase(), old = acct.name;
@@ -11904,16 +11937,18 @@ async function accountSetName(nm) {
   try {
     const cur = (await withTimeout(D.get(acctRef('nomes/' + key)), 12000)).val();
     if (cur && cur !== uid) { refreshAccountUi(`O nome "${nm}" já é de outra pessoa.`, true); return; }
-    if (!cur) await withTimeout(D.set(acctRef('nomes/' + key), uid), 12000);
-    await withTimeout(D.set(acctRef(`usuarios/${uid}/nome`), nm), 12000);
+    let reservou = false;
+    if (!cur) { await withTimeout(D.set(acctRef('nomes/' + key), uid), 12000); reservou = true; }
+    try { await withTimeout(D.set(acctRef(`usuarios/${uid}/nome`), nm), 12000); }
+    catch (err) { if (reservou) D.remove(acctRef('nomes/' + key)).catch(() => {}); throw err; }   // não deixa o nome reservado sem dono
     if (old && old.toLowerCase() !== key) D.remove(acctRef('nomes/' + old.toLowerCase())).catch(() => {});
-    acct.name = nm; store.set('mp.name', nm);
+    acct.name = nm; acctCacheSet(uid, nm); store.set('mp.name', nm);
     refreshAccountUi(`Pronto! Seu nome agora é ${nm}.`);
     accountSaveSkin();
   } catch (err) { refreshAccountUi(/permission/i.test(String(err && (err.code || err.message))) ? `O nome "${nm}" já é de outra pessoa (ou as regras do banco não deixaram).` : acctErr(err), true); }
 }
 function accountSaveSkin() {
-  if (!acct.user || !acct.name || !acct.fb) return;
+  if (!acct.user || !acct.name || !acct.fb || !acct.loaded) return;
   const src = mySkin ? mySkin.src : '';
   if (src.length >= 20000) { refreshSkinUi('A skin ficou só neste aparelho (o arquivo é grande demais para a conta).', true); return; }
   const D = acct.fb.D, uid = acct.user.uid;
