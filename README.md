@@ -7,7 +7,7 @@ Sandbox voxel em primeira pessoa que roda inteiro no navegador, num único arqui
 - Mundos infinitos com biomas, cavernas, rios, vilas, templos e minas
 - Sobrevivência, Criativo e Aventura; mais de 260 itens com receitas
 - Clima, agricultura, criação de animais, aldeões com trocas, mapa do mundo
-- **Multijogador online** com até 8 pessoas (v3.1)
+- **Multijogador online** com até 8 pessoas, pelo Firebase (v3.2)
 - Os mundos ficam salvos no próprio navegador (e podem ser exportados em arquivo)
 
 ## Jogar com amigos
@@ -30,10 +30,13 @@ todos estão na cama) e mortes.
 
 ### Como funciona a conexão
 
-Não há servidor do jogo: os aparelhos se ligam direto (WebRTC, pela biblioteca PeerJS). O
-servidor público do PeerJS só apresenta os aparelhos um ao outro. Algumas redes (de celular,
-escolas, empresas) bloqueiam a conexão direta; nesse caso dá para colar um servidor TURN em
+As salas passam pelo Firebase (Realtime Database + login anônimo, projeto `voxelia-502e2`): o
+banco funciona como um correio entre o anfitrião e os amigos, então funciona em qualquer rede.
+Se o Firebase não estiver disponível, o jogo tenta a conexão direta entre os aparelhos (WebRTC,
+pela biblioteca PeerJS); para redes que bloqueiam essa conexão dá para colar um servidor TURN em
 **Multijogador → Rede avançada** no formato `turn:endereço:porta|usuário|senha`.
+
+As regras de segurança do banco estão no tutorial de configuração do Firebase.
 
 ### Limites
 

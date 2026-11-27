@@ -635,7 +635,7 @@
         <button class="btn" id="titleModeBtn" data-nolock>Controles: computador</button>
       </div>
       <p class="note" id="storageNote"></p>
-      <p class="note ver">Voxelia v3.1</p>
+      <p class="note ver">Voxelia v3.2</p>
       <input type="file" id="importFile" accept=".json,application/json" hidden />
     </div>
     <div id="newWorldForm" hidden>
@@ -678,7 +678,7 @@
         <p class="note" id="mpStatus" role="status"></p>
         <details class="help" data-nolock><summary>Rede avançada</summary>
           <label class="field">Servidor TURN (opcional) <input id="mpTurn" autocomplete="off" placeholder="turn:endereço:porta|usuário|senha" /></label>
-          <small class="desc">A conexão é direta entre os aparelhos. Se uma rede bloquear (algumas redes de celular e escolas), um servidor TURN repassa os dados; dá para criar um grátis e colar aqui.</small>
+          <small class="desc">As salas passam pelo Firebase. Se ele não estiver disponível, o jogo tenta a conexão direta entre os aparelhos; se a rede bloquear essa conexão (algumas redes de celular e escolas), um servidor TURN repassa os dados. Dá para criar um grátis e colar aqui.</small>
         </details>
       </div>
       <p class="note">Também dá para levar um mundo por arquivo:</p>
@@ -939,6 +939,10 @@
 //        (T/Enter ou 💬), nomes coloridos e 8 cores de roupa. Quem sai e volta recupera inventário e
 //        posição (o anfitrião guarda por jogador). Painel da sala na pausa: código, link, ping, expulsar,
 //        PvP, fechar. Campo TURN opcional para redes que bloqueiam conexão direta.
+//  v3.2  Salas pelo Firebase (projeto voxelia-502e2): Realtime Database como correio entre anfitrião e
+//        amigos + login anônimo; funciona em redes que bloqueiam a conexão direta. Mensagens juntadas a
+//        cada 25 ms, dados binários em base64, sessão por entrada (recados velhos são ignorados), a sala
+//        some sozinha se o anfitrião cair. Se o Firebase falhar, o jogo usa a conexão direta (PeerJS).
 // =====================================================================
 const $ = (id) => document.getElementById(id);
 const statusEl = $('status');
@@ -10068,7 +10072,7 @@ function updatePanorama(dt) {
 // apresenta os aparelhos um ao outro). O mundo dos amigos é gerado pela mesma semente e recebe do
 // anfitrião só os chunks alterados. Mensagens: objetos pequenos { t: tipo, ... }.
 // =====================================================================
-const NET_VERSION = 1, GAME_VERSION = 'v3.1', NET_MAX = 8;
+const NET_VERSION = 1, GAME_VERSION = 'v3.2', NET_MAX = 8;
 const NET_LIB = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';
 const ROOM_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PCOLORS = ['#c47c2c', '#3a7bd5', '#d04848', '#4caf50', '#9c5bd0', '#e0c040', '#30b0b0', '#e07ab0'];
@@ -10110,8 +10114,189 @@ function peerOpts() {
 }
 const NET_ERRORS = { 'peer-unavailable': 'Sala não encontrada. Confira o código (e se a sala ainda está aberta).', network: 'Sem conexão com o servidor de salas. Verifique a internet.',
   'server-error': 'O servidor de salas não respondeu. Tente de novo em instantes.', 'socket-error': 'Sem conexão com o servidor de salas.', 'socket-closed': 'A conexão com o servidor de salas caiu.',
-  'browser-incompatible': 'Este navegador não permite conexão direta (WebRTC).', 'webrtc': 'A conexão direta falhou (a rede pode estar bloqueando).' };
+  'browser-incompatible': 'Este navegador não permite conexão direta (WebRTC).', 'webrtc': 'A conexão direta falhou (a rede pode estar bloqueando).',
+  'firebase-auth': 'O login anônimo não está ativado no Firebase (Authentication → Método de login → Anônimo).',
+  'firebase-rules': 'O Firebase recusou o acesso: confira as regras do Realtime Database.', 'firebase-net': 'Sem conexão com o Firebase.' };
 const netErr = (e) => NET_ERRORS[e && e.type] || ('Erro de rede: ' + ((e && (e.message || e.type)) || 'desconhecido'));
+// ---------------------------------------------------------------------
+// V3.2: salas pelo Firebase (Realtime Database + login anônimo). O banco serve de "correio": o amigo
+// deixa mensagens em salas/CÓDIGO/paraDono e o anfitrião em salas/CÓDIGO/paraJogador/<uid>; quem recebe
+// apaga. FirebasePeer imita a parte do PeerJS que o jogo usa (open/connection/error, connect, send/data/
+// close), então o resto do multijogador não muda. Se o Firebase não carregar (ou o login/regras falharem),
+// o jogo cai para a conexão direta do PeerJS.
+// ---------------------------------------------------------------------
+const FB_CONFIG = {
+  apiKey: 'AIzaSyARCPCS-i-dwyl-pbsiergpfw60_MQRDpk', authDomain: 'voxelia-502e2.firebaseapp.com',
+  databaseURL: 'https://voxelia-502e2-default-rtdb.firebaseio.com', projectId: 'voxelia-502e2',
+  storageBucket: 'voxelia-502e2.firebasestorage.app', messagingSenderId: '107359749628', appId: '1:107359749628:web:e2229ea29bca7942209e79',
+};
+const FB_VERS = ['12.19.0', '10.14.1'];       // versão do SDK (a segunda só se a primeira não carregar)
+const FB_FLUSH = 25;                          // ms: junta as mensagens do mesmo instante num envio só
+const FB_PART = 900000;                       // tamanho máximo de um envio (as regras aceitam até 1 000 000)
+let fbLib = null;
+const withTimeout = (p, ms, what) => Promise.race([p, new Promise((res, rej) => setTimeout(() => rej(Object.assign(new Error(what || 'tempo esgotado'), { code: 'timeout' })), ms))]);
+function loadFirebase() {
+  if (fbLib) return fbLib;
+  fbLib = (async () => {
+    let mods = null, last = null;
+    for (const v of FB_VERS) {
+      const u = (m) => `https://www.gstatic.com/firebasejs/${v}/firebase-${m}.js`;
+      try { mods = await withTimeout(Promise.all([import(u('app')), import(u('auth')), import(u('database'))]), 15000, 'o Firebase demorou para carregar'); break; } catch (err) { last = err; }
+    }
+    if (!mods) throw Object.assign(new Error('o Firebase não carregou' + (last && last.message ? ` (${last.message})` : '')), { code: 'fb-load' });
+    const [A, U, D] = mods;
+    const app = A.getApps().find((a) => a.name === 'voxelia') || A.initializeApp(FB_CONFIG, 'voxelia');
+    let auth; try { auth = U.initializeAuth(app, { persistence: U.inMemoryPersistence }); } catch (err) { auth = U.getAuth(app); }   // uma identidade por aba
+    const cred = await withTimeout(U.signInAnonymously(auth), 15000, 'o login do Firebase não respondeu');
+    return { D, db: D.getDatabase(app), uid: cred.user.uid };
+  })();
+  fbLib.catch(() => { fbLib = null; });       // tenta de novo na próxima vez
+  return fbLib;
+}
+function fbErrType(e) {
+  const c = String((e && (e.code || e.message)) || e || '');
+  if (c === 'unavailable-id' || c === 'peer-unavailable') return c;
+  if (/operation-not-allowed|admin-restricted/i.test(c)) return 'firebase-auth';
+  if (/permission[_ -]?denied/i.test(c)) return 'firebase-rules';
+  if (/network|timeout|offline|fb-load|failed to fetch|import/i.test(c)) return 'firebase-net';
+  return 'server-error';
+}
+function u8ToB64(u) { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+function b64ToU8(b) { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+const fbPack = (m) => JSON.stringify(m, (k, v) => (v instanceof ArrayBuffer ? { $b: u8ToB64(new Uint8Array(v)) }
+  : ArrayBuffer.isView(v) ? { $b: u8ToB64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) } : v));
+const fbUnpack = (s) => JSON.parse(s, (k, v) => (v && typeof v === 'object' && typeof v.$b === 'string' ? b64ToU8(v.$b) : v));
+class NetEmitter {
+  constructor() { this._h = {}; }
+  on(e, f) { (this._h[e] = this._h[e] || []).push(f); return this; }
+  off(e, f) { this._h[e] = (this._h[e] || []).filter((x) => x !== f); return this; }
+  emit(e, ...a) { for (const f of (this._h[e] || []).slice()) { try { f(...a); } catch (err) { console.warn('rede', err); } } }
+}
+class FbConn extends NetEmitter {                // uma ligação anfitrião ↔ amigo
+  constructor(owner, peerId, uid, s) { super(); this.owner = owner; this.peer = peerId; this.uid = uid; this.s = s; this.open = false; this.closed = false; this.q = []; this.t = 0; this.offs = []; this.label = 'firebase'; }
+  send(m) { if (!this.open) return; this.q.push(fbPack(m)); if (!this.t) this.t = setTimeout(() => this.flush(), FB_FLUSH); }
+  flush() {
+    if (this.t) { clearTimeout(this.t); this.t = 0; }
+    if (!this.q.length) return;
+    const q = this.q; this.q = [];
+    let part = [], len = 2;
+    const out = () => { if (part.length) this.owner._post(this, '[' + part.join(',') + ']'); part = []; len = 2; };
+    for (const s of q) { if (len + s.length > FB_PART && part.length) out(); part.push(s); len += s.length + 1; }
+    out();
+  }
+  close() { if (this.closed) return; this.flush(); this.open = false; this.closed = true; this.owner._dropConn(this, true); setTimeout(() => this.emit('close'), 0); }
+  _remoteClose() { if (this.closed) return; if (this.t) { clearTimeout(this.t); this.t = 0; } this.q = []; this.open = false; this.closed = true; this.owner._dropConn(this, false); this.emit('close'); }
+  _deliver(d) { let list; try { list = fbUnpack(d); } catch (err) { return; } if (!Array.isArray(list)) return; for (const m of list) { if (!this.open) break; this.emit('data', m); } }
+}
+class FirebasePeer extends NetEmitter {
+  constructor(id, opts) {
+    super();
+    if (id && typeof id === 'object') { opts = id; id = undefined; }
+    this.viaFirebase = true; this.destroyed = false; this.open = false; this.id = id || null; this.conns = new Map(); this.offs = []; this.room = '';
+    this.code = id ? String(id).replace(/^voxelia-/, '').toUpperCase() : '';
+    loadFirebase().then((fb) => { if (this.destroyed) return null; this.fb = fb; this.uid = fb.uid; return id ? this._openRoom() : this._ready(); })
+      .catch((e) => { if (!this.destroyed) this.emit('error', { type: fbErrType(e), message: (e && e.message) || String(e) }); });
+  }
+  _r(path) { return this.fb.D.ref(this.fb.db, path); }
+  _ready() { this.id = 'fb-' + this.uid; this.open = true; this.emit('open', this.id); }
+  async _openRoom() {                           // anfitrião: reserva o código e passa a ouvir a sala
+    const D = this.fb.D, base = 'salas/' + this.code;
+    try { await withTimeout(D.set(this._r(base + '/dono'), this.uid), 10000, 'o Firebase não respondeu'); } catch (e) {
+      let taken = false;
+      try { taken = (await withTimeout(D.get(this._r(base + '/dono')), 6000)).exists(); } catch (err) { taken = false; }
+      throw taken ? Object.assign(new Error('código em uso'), { code: 'unavailable-id' }) : e;
+    }
+    if (this.destroyed) { D.remove(this._r(base)).catch(() => {}); return; }
+    this.room = base;
+    await withTimeout(D.onDisconnect(this._r(base)).remove(), 10000, 'o Firebase não respondeu');   // aba fechada ou sem rede: a sala some
+    D.set(this._r(base + '/info'), { v: NET_VERSION, jogo: GAME_VERSION, t: D.serverTimestamp() }).catch(() => {});
+    const pl = this._r(base + '/jogadores');
+    this.offs.push(D.onChildAdded(pl, (s) => this._player(s.key, s.val())));
+    this.offs.push(D.onChildChanged(pl, (s) => this._player(s.key, s.val())));
+    this.offs.push(D.onChildRemoved(pl, (s) => { const c = this.conns.get(s.key); if (c) c._remoteClose(); }));
+    this.offs.push(D.onChildAdded(this._r(base + '/paraDono'), (s) => { const v = s.val(); D.remove(s.ref).catch(() => {}); this._fromClient(v); }));
+    let was = true;
+    this.offs.push(D.onValue(this._r('.info/connected'), (s) => {       // voltou depois de uma queda: recria a sala com o mesmo código
+      const on = !!s.val();
+      if (on && !was && !this.destroyed) { D.set(this._r(base + '/dono'), this.uid).catch(() => {}); D.onDisconnect(this._r(base)).remove().catch(() => {}); }
+      was = on;
+    }));
+    this.open = true; this.emit('open', this.id);
+  }
+  _player(uid, v) {                             // anfitrião: um amigo entrou (ou reentrou com outra sessão)
+    if (this.destroyed || !v || typeof v.s !== 'string') return;
+    const old = this.conns.get(uid);
+    if (old && old.s === v.s && !old.closed) return;
+    if (old) old._remoteClose();
+    this.fb.D.remove(this._r(`${this.room}/paraJogador/${uid}`)).catch(() => {});   // recados velhos de outra sessão
+    const c = new FbConn(this, 'fb-' + uid, uid, v.s); c.open = true; this.conns.set(uid, c);
+    this.emit('connection', c);
+    const early = this.early && this.early.get(uid);
+    if (early) this.early.delete(uid);
+    setTimeout(() => { if (c.closed) return; c.emit('open'); if (early) for (const x of early) this._fromClient(x); }, 0);
+  }
+  _fromClient(v) {
+    if (!v || typeof v.de !== 'string' || typeof v.d !== 'string') return;
+    const c = this.conns.get(v.de);
+    if (!c) { this.early = this.early || new Map(); const a = this.early.get(v.de) || []; if (a.length < 60) a.push(v); this.early.set(v.de, a); return; }
+    if (c.s === v.s && c.open) c._deliver(v.d);
+  }
+  connect(to) {                                 // amigo: procura a sala e se apresenta
+    const code = String(to).replace(/^voxelia-/, '').toUpperCase(), s = Math.random().toString(36).slice(2, 10);
+    const c = new FbConn(this, to, null, s); c.code = code;
+    this.conns.set(code, c);
+    (async () => {
+      if (!this.fb) await new Promise((res) => this.on('open', res));
+      const D = this.fb.D, base = 'salas/' + code, me = this._r(`${base}/jogadores/${this.uid}`);
+      const dono = (await withTimeout(D.get(this._r(base + '/dono')), 10000, 'o Firebase não respondeu')).val();
+      if (this.destroyed || c.closed) return;
+      if (!dono) { this.conns.delete(code); this.emit('error', { type: 'peer-unavailable', message: 'sala não encontrada' }); return; }
+      c.uid = dono;
+      c.offs.push(D.onChildAdded(this._r(`${base}/paraJogador/${this.uid}`), (snap) => {
+        const v = snap.val(); D.remove(snap.ref).catch(() => {});
+        if (v && v.s === s && c.open && typeof v.d === 'string') c._deliver(v.d);
+      }));
+      c.offs.push(D.onValue(this._r(base + '/dono'), (snap) => { if (snap.val() !== dono) c._remoteClose(); }));   // a sala fechou
+      let seen = false;
+      c.offs.push(D.onValue(me, (snap) => { if (snap.exists()) seen = true; else if (seen) c._remoteClose(); }));   // foi removido
+      await withTimeout(D.set(me, { s, t: D.serverTimestamp() }), 10000, 'o Firebase não respondeu');
+      D.onDisconnect(me).remove().catch(() => {});
+      if (this.destroyed || c.closed) return;
+      c.open = true; c.emit('open');
+    })().catch((e) => { if (!this.destroyed && !c.closed) { this.conns.delete(code); this.emit('error', { type: fbErrType(e), message: (e && e.message) || String(e) }); } });
+    return c;
+  }
+  _post(c, d) {
+    const D = this.fb.D;
+    const p = this.room ? D.push(this._r(`${this.room}/paraJogador/${c.uid}`), { s: c.s, d })
+      : D.push(this._r(`salas/${c.code}/paraDono`), { de: this.uid, s: c.s, d });
+    Promise.resolve(p).catch((e) => { if (!this.destroyed) this.emit('error', { type: fbErrType(e), message: (e && e.message) || String(e) }); });
+  }
+  _dropConn(c, local) {
+    for (const f of c.offs) { try { f(); } catch (err) { /* ok */ } }
+    c.offs = [];
+    if (!this.fb) return;
+    const D = this.fb.D;
+    if (this.room) {
+      if (this.conns.get(c.uid) === c) this.conns.delete(c.uid);
+      if (local) D.remove(this._r(`${this.room}/jogadores/${c.uid}`)).catch(() => {});
+    } else {
+      if (this.conns.get(c.code) === c) this.conns.delete(c.code);
+      if (local) { const me = this._r(`salas/${c.code}/jogadores/${this.uid}`); D.onDisconnect(me).cancel().catch(() => {}); D.remove(me).catch(() => {}); }
+    }
+  }
+  destroy() {
+    if (this.destroyed) return;
+    for (const c of [...this.conns.values()]) c.close();
+    this.destroyed = true;
+    for (const f of this.offs) { try { f(); } catch (err) { /* ok */ } }
+    this.offs = [];
+    if (this.room && this.fb) { const D = this.fb.D; D.onDisconnect(this._r(this.room)).cancel().catch(() => {}); D.remove(this._r(this.room)).catch(() => {}); }
+    this.open = false; this.emit('close');
+  }
+  disconnect() {}
+  reconnect() {}
+}
 
 // ---- jogadores remotos: boneco com a cor escolhida e nome em cima ----
 function recolorSkin(hex) {
@@ -10343,13 +10528,17 @@ $('chatSend').addEventListener('click', (e) => { e.stopPropagation(); sendChat()
 
 // ---- anfitrião: abrir a sala ----
 function newRoomCode() { let s = ''; for (let i = 0; i < 6; i++) s += ROOM_ABC[Math.floor(Math.random() * ROOM_ABC.length)]; return s; }
-async function openRoom(tries = 0) {
+async function openRoom(tries = 0, direct = false) {
   if (!currentWorld || net.role) return;
   const btn = $('openRoomBtn'); btn.disabled = true; btn.textContent = 'Abrindo a sala…';
-  let Peer;
-  try { Peer = await loadPeerLib(); } catch (err) { btn.disabled = false; btn.textContent = '👥 Abrir para amigos'; showRoomError(err.message); return; }
+  const reset = () => { btn.disabled = false; btn.textContent = '👥 Abrir para amigos'; };
+  let Peer = null, via = 'p2p';
+  if (!direct) { try { await loadFirebase(); Peer = FirebasePeer; via = 'fb'; net.fbWhy = ''; } catch (err) { net.fbWhy = netErr({ type: fbErrType(err) }); } }
+  if (!Peer) { try { Peer = await loadPeerLib(); } catch (err) { reset(); showRoomError(net.fbWhy || err.message); return; } }
+  if (!currentWorld || net.role) { reset(); return; }
   const code = newRoomCode(), peer = new Peer(roomPeerId(code), peerOpts());
   peer.on('open', () => {
+    net.via = via;
     net.myName = undefined; net.myColor = undefined; const nm = myPName(), cl = myPColor();
     net.role = 'host'; net.peer = peer; net.code = code; net.myId = 'host'; net.pvp = false; net.blk.clear(); net.locks.clear(); net.myName = nm; net.myColor = cl;
     net.dropSeq = 0; for (const d of drops) d.nid = ++net.dropSeq;
@@ -10357,13 +10546,15 @@ async function openRoom(tries = 0) {
     document.body.classList.add('net');
     btn.disabled = false; refreshRoomPanel(); refreshOverlay();
     chatLine(`Sala aberta: ${code}. Os amigos entram em "Multijogador" com esse código.`, null, true);
+    if (via === 'p2p' && net.fbWhy) chatLine(`Firebase indisponível: ${net.fbWhy} Usando a conexão direta.`, null, true);
   });
   peer.on('connection', (conn) => hostAccept(conn));
   peer.on('disconnected', () => { try { if (!peer.destroyed) peer.reconnect(); } catch (err) { /* tenta depois */ } });
   peer.on('error', (e) => {
-    if (e && e.type === 'unavailable-id' && tries < 3 && !net.role) { peer.destroy(); openRoom(tries + 1); return; }
+    if (e && e.type === 'unavailable-id' && tries < 3 && !net.role) { peer.destroy(); openRoom(tries + 1, direct); return; }
     if (e && e.type === 'peer-unavailable') return;
-    if (!net.role) { btn.disabled = false; btn.textContent = '👥 Abrir para amigos'; showRoomError(netErr(e)); try { peer.destroy(); } catch (err) { /* já fechou */ } }
+    if (via === 'fb' && !net.role) { try { peer.destroy(); } catch (err) { /* ok */ } net.fbWhy = netErr(e); openRoom(tries, true); return; }   // Firebase falhou: conexão direta
+    if (!net.role) { reset(); showRoomError(netErr(e)); try { peer.destroy(); } catch (err) { /* já fechou */ } }
     else chatLine(netErr(e), null, true);
   });
 }
@@ -10482,17 +10673,29 @@ async function joinRoom(code) {
   const name = cleanPName($('mpName').value) || 'Jogador'; store.set('mp.name', name);
   net.myName = name; net.myColor = clamp(Number(store.get('mp.color', 0)) | 0, 0, PCOLORS.length - 1);
   net.joining = true; $('mpJoinBtn').disabled = true; say('Procurando a sala…');
+  tryJoin(code, name, false, '');
+}
+async function tryJoin(code, name, direct, why) {
+  const say = (txt, err) => { $('mpStatus').textContent = txt; $('mpStatus').classList.toggle('err', !!err); };
   const fail = (txt) => { net.joining = false; net.myName = undefined; net.myColor = undefined; $('mpJoinBtn').disabled = false; say(txt, true); try { net.peer && net.peer.destroy(); } catch (err) { /* ok */ } net.peer = null; net.conn = null; };
-  let Peer;
-  try { Peer = await loadPeerLib(); } catch (err) { fail('Não deu para carregar o multijogador: ' + err.message); return; }
+  let Peer = null, via = 'p2p';
+  if (!direct) { try { await loadFirebase(); Peer = FirebasePeer; via = 'fb'; } catch (err) { why = netErr({ type: fbErrType(err) }); } }
+  if (!Peer) { try { Peer = await loadPeerLib(); } catch (err) { fail(why ? `${why} E a conexão direta não carregou.` : 'Não deu para carregar o multijogador: ' + err.message); return; } }
+  if (!net.joining || net.role) return;
+  if (direct) say('Procurando a sala pela conexão direta…');
   const peer = new Peer(peerOpts()); net.peer = peer;
-  let timer = setTimeout(() => fail('A sala não respondeu. A rede pode estar bloqueando a conexão direta (tente outra rede ou o campo TURN em "Rede avançada").'), 20000);
-  peer.on('error', (e) => { if (net.role !== 'client') { clearTimeout(timer); fail(netErr(e)); } else chatLine(netErr(e), null, true); });
+  let timer = setTimeout(() => fail(via === 'fb' ? 'A sala não respondeu. Confira o código e se o anfitrião ainda está no mundo.' : 'A sala não respondeu. A rede pode estar bloqueando a conexão direta (tente outra rede ou o campo TURN em "Rede avançada").'), 20000);
+  peer.on('error', (e) => {
+    if (net.role === 'client') { chatLine(netErr(e), null, true); return; }
+    clearTimeout(timer);
+    if (via === 'fb') { try { peer.destroy(); } catch (err) { /* ok */ } net.peer = null; net.conn = null; tryJoin(code, name, true, e && e.type === 'peer-unavailable' ? '' : netErr(e)); return; }
+    fail(netErr(e) + (why && e && e.type === 'peer-unavailable' ? ` (Firebase: ${why})` : ''));
+  });
   peer.on('open', () => {
     say('Conectando ao anfitrião…');
     const conn = peer.connect(roomPeerId(code), { reliable: true });
     net.conn = conn;
-    conn.on('open', () => { say('Conectado. Recebendo o mundo…'); toHost({ t: 'hello', v: NET_VERSION, game: GAME_VERSION, name, color: myPColor(), pid: myPid() }); });
+    conn.on('open', () => { net.via = via; say('Conectado. Recebendo o mundo…'); toHost({ t: 'hello', v: NET_VERSION, game: GAME_VERSION, name, color: myPColor(), pid: myPid() }); });
     conn.on('data', (d) => { net.lastHeard = performance.now(); try { clientRecv(d, code, () => clearTimeout(timer), fail); } catch (err) { console.warn('rede', err); } });
     conn.on('close', () => { if (net.role === 'client') leaveRoom('A conexão com a sala caiu.'); });
   });
@@ -10615,7 +10818,7 @@ function refreshRoomPanel() {
   $('roomCode').textContent = net.code;
   $('roomPvpBtn').hidden = !host; $('roomCloseBtn').hidden = !host;
   $('roomPvpBtn').textContent = `Combate entre jogadores: ${net.pvp ? 'sim' : 'não'}`;
-  $('roomPing').textContent = client && net.ping !== undefined ? `· ${net.ping} ms` : '';
+  $('roomPing').textContent = [client && net.ping !== undefined ? `${net.ping} ms` : '', net.via === 'fb' ? 'via Firebase' : 'conexão direta'].filter(Boolean).map((x) => '· ' + x).join(' ');
   const list = $('roomPlayers'); list.textContent = '';
   const row = (name, color, id, me) => {
     const r = document.createElement('div'); r.className = 'room-pl';
