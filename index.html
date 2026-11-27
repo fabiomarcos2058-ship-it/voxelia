@@ -80,6 +80,10 @@
   #btnChat { display: flex; right: 238px; top: 8px; } body:not(.hasmap) #btnChat { right: 192px; }
   #roomPanel { margin: 6px 0; padding: 8px; background: rgba(0,0,0,.35); border: 2px solid #555; text-align: left; }
   #roomPanel[hidden] { display: none; }
+  .mp-servers { text-align: left; margin: 4px 0 8px; } .mp-servers-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  #mpServers { display: flex; flex-direction: column; gap: 4px; max-height: 26vh; overflow-y: auto; }
+  .srv-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 5px 8px; background: rgba(0,0,0,.35); border: 2px solid #555; }
+  .srv-row b { display: block; font-size: 13px; } .srv-row small { display: block; font-size: 11px; opacity: .8; }
   .room-code { font: 700 15px system-ui, sans-serif; margin-bottom: 4px; } .room-code b { font: 900 22px ui-monospace, monospace; letter-spacing: 3px; color: #ffe94a; }
   .room-pl { display: flex; align-items: center; gap: 8px; padding: 3px 0; font: 600 13px system-ui, sans-serif; }
   .room-pl i { width: 12px; height: 12px; box-shadow: 0 0 0 1px #000; } .room-pl span { flex: 1; } .room-pl .btn { width: auto; margin: 0; padding: 2px 8px; }
@@ -698,7 +702,12 @@
     </div>
     <div id="mpScreen" hidden>
       <h2 class="scr-title">Jogar com amigos</h2>
-      <p class="note mp-text">Para jogar junto: quem tem o mundo entra nele, pausa e toca em <b>👥 Abrir para amigos</b>. Aparece um código de 6 letras; os amigos digitam o código aqui. O mundo fica no aparelho de quem abriu.</p>
+      <p class="note mp-text">Para jogar junto: quem tem o mundo entra nele, pausa e toca em <b>👥 Abrir para amigos</b>. A sala já aparece na lista abaixo para qualquer jogador (dá para desligar), e também tem um código de 6 letras para convidar direto. O mundo fica no aparelho de quem abriu.</p>
+      <div class="mp-servers">
+        <div class="mp-servers-head"><b>Servidores abertos</b><button class="btn small" id="mpListRefresh" data-nolock>Atualizar</button></div>
+        <div id="mpServers"></div>
+        <p class="note" id="mpListStatus" role="status"></p>
+      </div>
       <div class="mp-join">
         <label class="field">Seu nome <input id="mpName" maxlength="16" autocomplete="off" placeholder="Jogador" /></label>
         <div class="field">Cor da roupa <div class="mp-colors" id="mpColors"></div></div>
@@ -817,6 +826,7 @@
           <button class="btn small" id="roomCopyBtn" data-nolock>Copiar convite</button>
           <button class="btn small" id="roomPvpBtn" data-nolock>Combate entre jogadores: não</button>
         </div>
+        <button class="btn small" id="roomPublicBtn" data-nolock>Na lista de servidores: sim</button>
         <p class="note" id="roomLink" hidden></p>
         <div id="roomPlayers"></div>
         <button class="btn small" id="roomCloseBtn" data-nolock>Fechar a sala</button>
@@ -10985,6 +10995,7 @@ function refreshRoomPanel() {
   $('roomCode').textContent = net.code;
   $('roomPvpBtn').hidden = !host; $('roomCloseBtn').hidden = !host;
   $('roomPvpBtn').textContent = `Combate entre jogadores: ${net.pvp ? 'sim' : 'não'}`;
+  $('roomPublicBtn').hidden = !host || net.via !== 'fb'; $('roomPublicBtn').textContent = `Na lista de servidores: ${store.get('mp.public', true) ? 'sim' : 'não'}`;
   $('roomPing').textContent = [client && net.ping !== undefined ? `${net.ping} ms` : '', net.via === 'fb' ? 'via Firebase' : 'conexão direta'].filter(Boolean).map((x) => '· ' + x).join(' ');
   const list = $('roomPlayers'); list.textContent = '';
   const row = (name, color, id, me) => {
@@ -12140,6 +12151,67 @@ $('pauseAchBtn').addEventListener('click', (e) => { e.stopPropagation(); goView(
 $('pauseModsBtn').addEventListener('click', (e) => { e.stopPropagation(); goView('mods'); });
 $('achBackBtn').addEventListener('click', (e) => { e.stopPropagation(); backView(); });
 $('modsBackBtn').addEventListener('click', (e) => { e.stopPropagation(); backView(); });
+
+// ---------------------------------------------------------------------
+// V3.4: lista de servidores. Quem abre a sala (via Firebase) aparece em lista/<código> para todo mundo;
+// a entrada some quando a sala fecha ou a aba cai (onDisconnect) e é renovada a cada 30 s.
+// ---------------------------------------------------------------------
+const lob = { code: '', n: -1, at: 0, busy: false };
+async function lobbySync() {
+  if (lob.busy) return; lob.busy = true;
+  try {
+    const want = net.role === 'host' && net.via === 'fb' && !!net.code && !!currentWorld && store.get('mp.public', true);
+    if (!want) {
+      if (lob.code) { const code = lob.code; lob.code = ''; lob.n = -1; const fb = await loadFirebase(); fb.D.remove(fb.D.ref(fb.db, 'lista/' + code)).catch(() => {}); }
+      return;
+    }
+    const fb = await loadFirebase(), ref = fb.D.ref(fb.db, 'lista/' + net.code);
+    const n = 1 + [...net.conns.values()].filter((o) => o.ready).length;
+    if (lob.code !== net.code) {
+      if (lob.code) fb.D.remove(fb.D.ref(fb.db, 'lista/' + lob.code)).catch(() => {});
+      await withTimeout(fb.D.onDisconnect(ref).remove(), 10000);
+      lob.code = net.code; lob.n = -1;
+    }
+    if (n !== lob.n || Date.now() - lob.at > 30000) {
+      lob.n = n; lob.at = Date.now();
+      await withTimeout(fb.D.set(ref, { nome: String(currentWorld.name || 'Mundo').slice(0, 32), dono: myPName(), n, max: NET_MAX, modo: gameMode | 0, v: GAME_VERSION, t: fb.D.serverTimestamp(), uid: fb.uid }), 10000);
+    }
+  } catch (err) { lob.at = 0; } finally { lob.busy = false; }
+}
+setInterval(lobbySync, 2000);
+$('roomPublicBtn').addEventListener('click', (e) => { e.stopPropagation(); store.set('mp.public', !store.get('mp.public', true)); refreshRoomPanel(); lobbySync(); });
+const LST = { busy: false };
+const LST_MODES = ['Sobrevivência', 'Criativo', 'Aventura'];
+async function refreshServers() {
+  if (LST.busy) return; LST.busy = true;
+  const box = $('mpServers'), st = $('mpListStatus');
+  st.textContent = 'Procurando servidores…'; st.classList.remove('err');
+  try {
+    const fb = await loadFirebase();
+    const snap = await withTimeout(fb.D.get(fb.D.ref(fb.db, 'lista')), 12000, 'o Firebase não respondeu');
+    let off = 0; try { off = Number((await withTimeout(fb.D.get(fb.D.ref(fb.db, '.info/serverTimeOffset')), 4000)).val()) || 0; } catch (err) { /* sem ajuste */ }
+    const now = Date.now() + off, v = snap.val() || {}, rows = [];
+    for (const code of Object.keys(v)) { const e = v[code]; if (/^[A-Z0-9]{6}$/.test(code) && e && typeof e.t === 'number' && now - e.t < 100000 && typeof e.nome === 'string') rows.push({ code, ...e }); }
+    rows.sort((a, b) => b.t - a.t);
+    box.textContent = '';
+    for (const e of rows.slice(0, 30)) {
+      const r = document.createElement('div'); r.className = 'srv-row'; r.dataset.code = e.code;
+      const sp = document.createElement('span'), b1 = document.createElement('b'), sm = document.createElement('small');
+      b1.textContent = String(e.nome).slice(0, 32); sm.textContent = `${String(e.dono || '').slice(0, 16)} · ${e.n | 0}/${e.max | 0} · ${LST_MODES[e.modo | 0] || ''}`;
+      sp.append(b1, sm); r.append(sp);
+      const bt = document.createElement('button'); bt.className = 'btn small'; bt.dataset.nolock = '';
+      const same = e.v === GAME_VERSION, full = (e.n | 0) >= (e.max | 0);
+      bt.textContent = !same ? 'Outra versão' : full ? 'Lotada' : 'Entrar'; bt.disabled = !same || full;
+      bt.addEventListener('click', (ev) => { ev.stopPropagation(); $('mpCode').value = e.code; joinRoom(e.code); });
+      r.append(bt); box.append(r);
+    }
+    st.textContent = rows.length ? '' : 'Nenhum servidor aberto agora. Abra o seu: entre num mundo, pause e toque em "Abrir para amigos".';
+  } catch (err) { box.textContent = ''; st.textContent = 'Não deu para ver a lista: ' + netErr({ type: fbErrType(err) }); st.classList.add('err'); }
+  finally { LST.busy = false; }
+}
+$('mpListRefresh').addEventListener('click', (e) => { e.stopPropagation(); refreshServers(); });
+$('mpBtn').addEventListener('click', () => { refreshServers(); });
+setInterval(() => { if (state === 'title' && titleView === 'mp' && !$('mpScreen').hidden && !net.role) refreshServers(); }, 10000);
 
 function frame(now) {
   requestAnimationFrame(frame);

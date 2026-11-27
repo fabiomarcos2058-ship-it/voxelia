@@ -60,3 +60,7 @@ O jogo todo está em `index.html`. O endereço antigo (`voxeliacomInventario.htm
 
 - **Conquistas:** 32 conquistas (madeira, ferro, diamante, combate, criação de animais, trocas, viagens, multijogador e mais). Um aviso aparece na tela ao ganhar. Ficam guardadas no aparelho e abrem pelo menu inicial ou pela pausa. No modo Criativo quase nada conta.
 - **Mods:** aba pronta e ainda vazia. Um mod se registra com `Voxelia.registerMod({ id, name, version, author, description, enable(api), disable() })` e pode ser ativado ou desativado na aba.
+
+## Lista de servidores (v3.4)
+
+Quem abre a sala (via Firebase) aparece sozinho na lista **Servidores abertos** da tela Multijogador, com nome do mundo, anfitrião, jogadores e modo. Os outros tocam em **Entrar**, sem digitar código. A entrada some quando a sala fecha ou o anfitrião cai, e é renovada a cada 30 s. No menu de pausa, o botão **Na lista de servidores** liga e desliga isso (a sala continua com o código). Exige a regra `lista` nas regras do Realtime Database (veja o tutorial).
