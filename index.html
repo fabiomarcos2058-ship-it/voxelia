@@ -88,6 +88,18 @@
   .skin-row { display: flex; gap: 12px; align-items: center; justify-content: center; flex-wrap: wrap; margin: 8px 0; }
   #skinPreview { background: rgba(0,0,0,.35); border: 2px solid #555; image-rendering: pixelated; max-width: 100%; }
   .skin-btns { display: flex; flex-direction: column; min-width: 190px; } .skin-btns .btn { margin: 3px 0; }
+  #achList, #modsList { display: flex; flex-direction: column; gap: 4px; max-height: min(52vh, 420px); overflow-y: auto; margin: 6px 0; text-align: left; }
+  .ach-row { display: flex; gap: 8px; align-items: center; padding: 5px 8px; background: rgba(0,0,0,.35); border: 2px solid #555; }
+  .ach-row.done { border-color: #d9b43a; background: rgba(60,50,10,.55); }
+  .ach-row .ico { font-size: 22px; width: 28px; text-align: center; filter: grayscale(1) opacity(.55); }
+  .ach-row.done .ico { filter: none; }
+  .ach-row b { display: block; font-size: 13px; } .ach-row small { display: block; font-size: 11px; opacity: .8; }
+  .ach-row .bar { height: 4px; background: #333; margin-top: 3px; } .ach-row .bar i { display: block; height: 100%; background: #6c6; }
+  .mod-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 8px; background: rgba(0,0,0,.35); border: 2px solid #555; }
+  #achToast { position: fixed; top: 14px; left: 50%; transform: translate(-50%, -140%); z-index: 60; padding: 8px 14px; background: #2a2410; border: 3px solid #d9b43a; color: #fff; font-size: 13px; text-align: left; pointer-events: none; transition: transform .35s; display: flex; gap: 10px; align-items: center; max-width: 92vw; }
+  #achToast.show { transform: translate(-50%, 0); } #achToast .ico { font-size: 26px; } #achToast small { display: block; opacity: .85; }
+  body.mobile #achToast { top: 50px; }
+  body.mobile #achList, body.mobile #modsList { max-height: 30vh; }
   .prof-acct { text-align: left; padding: 6px 8px; background: rgba(0,0,0,.3); border: 2px solid #555; }
   #skinStatus.err, #acctStatus.err { color: #ff8a7a; }
   .mp-join { text-align: left; } .mp-colors { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
@@ -642,11 +654,16 @@
       <button class="btn big" id="mpBtn" data-nolock>Multijogador</button>
       <button class="btn big" id="profileBtn" data-nolock>Perfil e skin</button>
       <div class="grid2">
+        <button class="btn" id="achBtn" data-nolock>🏆 Conquistas</button>
+        <button class="btn" id="modsBtn" data-nolock>🧩 Mods</button>
+      </div>
+      <div class="grid2">
         <button class="btn" id="optionsBtn" data-nolock>Opções…</button>
         <button class="btn" id="titleModeBtn" data-nolock>Controles: computador</button>
       </div>
       <p class="note" id="storageNote"></p>
-      <p class="note ver">Voxelia v3.3</p>
+      <p class="note ver">Voxelia v3.4</p>
+      <div id="achToast" hidden><span class="ico" id="achToastIco"></span><span><b id="achToastName"></b><small id="achToastDesc"></small></span></div>
       <input type="file" id="importFile" accept=".json,application/json" hidden />
     </div>
     <div id="newWorldForm" hidden>
@@ -698,6 +715,18 @@
         <button class="btn" id="mpImportBtn" data-nolock>Importar mundo de um amigo</button>
       </div>
       <button class="btn" id="mpBackBtn" data-nolock>Voltar</button>
+    </div>
+    <div id="achScreen" hidden>
+      <h2 class="scr-title">Conquistas</h2>
+      <p class="note" id="achSummary"></p>
+      <div id="achList"></div>
+      <button class="btn" id="achBackBtn" data-nolock>Voltar</button>
+    </div>
+    <div id="modsScreen" hidden>
+      <h2 class="scr-title">Mods</h2>
+      <p class="note" id="modsNote"></p>
+      <div id="modsList"></div>
+      <button class="btn" id="modsBackBtn" data-nolock>Voltar</button>
     </div>
     <div id="profileScreen" hidden>
       <h2 class="scr-title">Perfil e skin</h2>
@@ -774,6 +803,7 @@
       <h2 class="scr-title" id="pauseTitle">Jogo pausado</h2>
       <button class="btn big" id="playBtn">Voltar ao jogo</button>
       <button class="btn" id="pauseOptionsBtn" data-nolock>Opções…</button>
+      <div class="grid2"><button class="btn" id="pauseAchBtn" data-nolock>🏆 Conquistas</button><button class="btn" id="pauseModsBtn" data-nolock>🧩 Mods</button></div>
       <div class="grid2">
         <button class="btn" id="saveNowBtn" data-nolock>Salvar mundo</button>
         <button class="btn" id="camBtn" data-nolock>Câmera: 1ª pessoa</button>
@@ -973,6 +1003,8 @@
 //        amigos + login anônimo; funciona em redes que bloqueiam a conexão direta. Mensagens juntadas a
 //        cada 25 ms, dados binários em base64, sessão por entrada (recados velhos são ignorados), a sala
 //        some sozinha se o anfitrião cair. Se o Firebase falhar, o jogo usa a conexão direta (PeerJS).
+//  v3.4  Conquistas (32, guardadas no aparelho, aviso na tela, tela no menu e na pausa) e aba Mods
+//        (registro pronto: Voxelia.registerMod; ainda sem mods). Em Criativo nada conta.
 //  v3.3b Conta à prova de falha: se o perfil não carregar (sem internet, Firebase fora), nada é gravado nem
 //        apagado na conta; o nome fica guardado no aparelho; nome não fica preso sem dono; quem volta logado
 //        espera o login antes de entrar/criar sala (mesmo nome e inventário); nova tentativa automática.
@@ -1634,7 +1666,7 @@ const SMELT_XP = new Map([[IRON_INGOT, 0.7], [COPPER_INGOT, 0.7], [GOLD_INGOT, 1
 function canEnchant(st, j) { const t = enchTarget(st); return !!(t && ENCH[j].ok(t) && enchLevel(st, j) < ENCH_MAX); }
 function enchantApply(st, j) {
   if (!canEnchant(st, j)) return false;
-  const sh = 10 + j * 2;
+  const sh = 10 + j * 2; achEvt('enchant');
   st.dmg = ((st.dmg | 0) & ~(3 << sh)) | ((enchLevel(st, j) + 1) << sh);
   return true;
 }
@@ -6882,12 +6914,15 @@ function refreshOverlay() {
   deviceSel.hidden = !choosingDevice;
   const inMenu = state === 'menu' || state === 'paused';
   const inTitle = state === 'title' && !choosingDevice;
-  menuEl.hidden = choosingDevice || !inMenu || pauseView !== 'main';
+  menuEl.hidden = choosingDevice || !inMenu || pauseView !== 'main';   // (conquistas e mods: telas próprias)
   titleMenuEl.hidden = !(inTitle && titleView === 'main' && !netPendingRoom());
   newFormEl.hidden = !(inTitle && titleView === 'new');
   worldListEl.hidden = !(inTitle && titleView === 'list');
   $('mpScreen').hidden = !(inTitle && (titleView === 'mp' || (netPendingRoom() && titleView === 'main')));
   $('profileScreen').hidden = !(inTitle && titleView === 'profile');                 // V3.3
+  $('achScreen').hidden = !((inTitle && titleView === 'ach') || (!choosingDevice && inMenu && pauseView === 'ach'));
+  $('modsScreen').hidden = !((inTitle && titleView === 'mods') || (!choosingDevice && inMenu && pauseView === 'mods'));
+  if (!$('achScreen').hidden) renderAch(); if (!$('modsScreen').hidden) renderMods();
   $('optionsScreen').hidden = !((inTitle && titleView === 'options') || (!choosingDevice && inMenu && pauseView === 'options'));
   const panoBg = pano.active && (state === 'title' || (choosingDevice && state !== 'paused'));      // U11: panorama 3D ao fundo
   overlay.classList.toggle('pano', panoBg);
@@ -7525,6 +7560,7 @@ function breakBlockAt(x, y, z) {
   if (b === AIR || !isFinite(BLOCKS[b].hardness)) return;
   const ck = cKey(x, y, z);
   if (isHost()) { const by = containerBusy(ck); if (by) { showBlockName(`${by} está usando`); return; } }   // V3.1
+  achEvt('break', b);
   const loot = dropsFor(b);
   if (isClient() && containers.has(ck)) {                        // V3.1: o anfitrião solta o conteúdo para todos
     if (openCKey === ck && state === 'inventory') closeInventory(false);
@@ -7694,7 +7730,7 @@ function placeBlock() {
   else if (type === FURNACE || type === CHEST) type = (type === FURNACE ? FURNACE_IDS : CHEST_IDS)[facingToward(yaw)];   // frente para o jogador
   if (!canPlaceAt(type, x, y, z, P)) return;
   setBlock(x, y, z, type);
-  onBlockChanged(x, y, z);
+  onBlockChanged(x, y, z); achEvt('place');
   if (gameMode !== MODE_CREATIVE) { invTake(inv, selected, 1); refreshHotbar(); }   // consome o item
   playSound(BLOCKS[type].sound, 'place');
   triggerSwing();
@@ -8014,6 +8050,7 @@ function hitMob(m, dmg, dx, dz, byPlayer) {
 function killMob(m) {
   const i = mobs.indexOf(m);
   if (i < 0) return;
+  if (m.byPlayer) achEvt('kill', m);
   if (m.byPlayer && gameMode !== MODE_CREATIVE) spawnOrbs(m.T.hostile ? 5 : 1 + Math.floor(Math.random() * 3), m.p[0], m.p[1] + 0.5, m.p[2]);   // U11
   if (m.byPlayer && gameMode !== MODE_CREATIVE && !(m.baby > 0)) {
     const loot = m.T.loot ? m.T.loot() : m.type === 'ovelha' && m.sheared > 0 ? [[RAW_MEAT, 1 + (Math.random() < 0.5 ? 1 : 0)]] : m.type === 'zumbi'
@@ -8672,7 +8709,7 @@ function doTrade(k) {
   const t = (TRADES[openC.mob.prof] || [])[k]; if (!t) return;
   const [[gid, gn], [rid, rn]] = t;
   if (gameMode !== MODE_CREATIVE) { if (countItem(gid) < gn) { invName.textContent = `Faltam ${gn - countItem(gid)} ${itemName(gid)}`; return; } takeItems(gid, gn); }
-  const left = invAdd(inv, rid, rn); if (left) dropStack(mkStack(rid, left), true);
+  const left = invAdd(inv, rid, rn); if (left) dropStack(mkStack(rid, left), true); achEvt('trade');
   if (survivalish()) spawnOrbs(1 + Math.floor(Math.random() * 2), P[0], P[1] + 1, P[2]);
   if (audioCtx && audioCtx.state === 'running') { tone(700, audioCtx.currentTime, 0.1, 0.12, 'triangle'); tone(1050, audioCtx.currentTime + 0.08, 0.1, 0.15, 'triangle'); }
   invName.textContent = `Trocou: ${rn} ${itemName(rid)}`;
@@ -8828,7 +8865,7 @@ function feedMob(m, st) {
   return true;
 }
 function breedPair(a, b) {
-  a.love = b.love = 0; a.breedCD = b.breedCD = 300;
+  a.love = b.love = 0; a.breedCD = b.breedCD = 300; achEvt('breed');
   if (keptCount() >= KEEP_MAX) { showBlockName(`A criação já tem ${KEEP_MAX} animais`); return; }
   const x = (a.p[0] + b.p[0]) / 2, z = (a.p[2] + b.p[2]) / 2, y = Math.max(a.p[1], b.p[1]) + 0.05;
   const c = spawnMob(a.type, x, y, z);
@@ -9262,7 +9299,7 @@ function updateVitals(dt) {
 // Morte: Sobrevivência solta o inventário (a menos que "manter inventário"); Aventura sempre mantém
 function die(cause) {
   if (dead) return;
-  dead = true; deathCause = cause;
+  dead = true; deathCause = cause; achEvt('die');
   if (isClient()) toHost({ t: 'died', cause }); else if (isHost()) sysMsg(`${myPName()} ${CAUSES[cause] || 'morreu'}`);   // V3.1
   if (typeof mapDeathAt === 'function') mapDeathAt();                              // U14: marca no mapa
   if (state === 'inventory') closeInventory(false);
@@ -10187,7 +10224,7 @@ function updatePanorama(dt) {
 // apresenta os aparelhos um ao outro). O mundo dos amigos é gerado pela mesma semente e recebe do
 // anfitrião só os chunks alterados. Mensagens: objetos pequenos { t: tipo, ... }.
 // =====================================================================
-const NET_VERSION = 1, GAME_VERSION = 'v3.3', NET_MAX = 8;
+const NET_VERSION = 1, GAME_VERSION = 'v3.4', NET_MAX = 8;
 const NET_LIB = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';
 const ROOM_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PCOLORS = ['#c47c2c', '#3a7bd5', '#d04848', '#4caf50', '#9c5bd0', '#e0c040', '#30b0b0', '#e07ab0'];
@@ -11620,6 +11657,7 @@ function cmdRun(line) {
   }
 }
 function runCommand(line) {
+  if (String(line || '').trim()) achEvt('cmd');
   cmdHistory.push('/' + line); if (cmdHistory.length > 50) cmdHistory.shift(); cmdHistPos = -1;
   try { cmdRun(line); } catch (err) { if (err instanceof CmdError) cmdOut(err.message, true); else { console.warn('comando', err); cmdOut('Erro ao executar o comando', true); } }
 }
@@ -11983,6 +12021,125 @@ $('acctName').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.ke
 $('profileBtn').addEventListener('click', () => { loadAccountFb().catch(() => {}); });   // já deixa o Firebase pronto para o clique em "Entrar"
 $('mpBtn').addEventListener('click', () => refreshMpName());
 if (store.get('acct.on', false)) loadAccountFb().catch(() => {});   // volta logado
+
+// ---------------------------------------------------------------------
+// V3.4: conquistas (guardadas no aparelho) e aba de Mods (registro pronto, ainda sem mods).
+// Em Criativo nada conta (evita ganhar de graça). Itens contam ao entrar no inventário.
+// ---------------------------------------------------------------------
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hasAny = (...ids) => () => inv.some((st) => st && ids.includes(st.id));
+const ACH = [
+  { id: 'madeira', ico: '🪵', name: 'Primeira madeira', desc: 'Pegue um tronco de árvore.', has: hasAny(LOG, BIRCH_LOG, SPRUCE_LOG, ACACIA_LOG, JUNGLE_LOG) },
+  { id: 'bancada', ico: '🔨', name: 'Mãos à obra', desc: 'Tenha uma bancada de trabalho.', has: hasAny(CRAFTING_TABLE) },
+  { id: 'picareta', ico: '⛏️', name: 'Ferramentas', desc: 'Faça uma picareta de madeira.', has: hasAny(TOOL_ID['pickaxe:madeira']) },
+  { id: 'pedra', ico: '🪨', name: 'Era da pedra', desc: 'Minere pedregulho.', has: hasAny(COBBLE) },
+  { id: 'fornalha', ico: '🔥', name: 'Hora de fundir', desc: 'Tenha uma fornalha.', has: hasAny(FURNACE) },
+  { id: 'ferro', ico: '⚙️', name: 'Ferro de verdade', desc: 'Funda um lingote de ferro.', has: hasAny(IRON_INGOT) },
+  { id: 'ferro_pick', ico: '🛠️', name: 'Equipe-se', desc: 'Faça uma picareta de ferro.', has: hasAny(TOOL_ID['pickaxe:ferro']) },
+  { id: 'diamante', ico: '💎', name: 'Diamantes!', desc: 'Encontre um diamante.', has: hasAny(DIAMOND) },
+  { id: 'esmeralda', ico: '🟢', name: 'Riqueza verde', desc: 'Consiga uma esmeralda.', has: hasAny(EMERALD) },
+  { id: 'arcano', ico: '🔮', name: 'Poder arcano', desc: 'Forje um lingote arcano.', has: hasAny(ARCANE_INGOT) },
+  { id: 'bau', ico: '📦', name: 'Organizado', desc: 'Tenha um baú.', has: hasAny(CHEST) },
+  { id: 'cama', ico: '🛏️', name: 'Bons sonhos', desc: 'Faça uma cama.', has: hasAny(BED_ITEM) },
+  { id: 'peixe', ico: '🎣', name: 'Pescador', desc: 'Pesque um peixe.', has: hasAny(RAW_FISH) },
+  { id: 'sangue', ico: '⚔️', name: 'Primeiro combate', desc: 'Derrote uma criatura.', ev: 'kill', n: 1 },
+  { id: 'cacador', ico: '🧟', name: 'Caçador de monstros', desc: 'Derrote 10 monstros.', ev: 'killH', n: 10 },
+  { id: 'exterminador', ico: '☠️', name: 'Exterminador', desc: 'Derrote 50 monstros.', ev: 'killH', n: 50 },
+  { id: 'esqueleto', ico: '🦴', name: 'Ossos do ofício', desc: 'Derrote um esqueleto.', ev: 'killEsq', n: 1 },
+  { id: 'criador', ico: '🐄', name: 'Criador de animais', desc: 'Faça dois animais terem um filhote.', ev: 'breed', n: 1 },
+  { id: 'negocio', ico: '🤝', name: 'Negócio fechado', desc: 'Faça uma troca com um aldeão.', ev: 'trade', n: 1 },
+  { id: 'encantador', ico: '✨', name: 'Encantador', desc: 'Encante um item.', ev: 'enchant', n: 1 },
+  { id: 'minerador', ico: '🧱', name: 'Minerador', desc: 'Quebre 500 blocos.', ev: 'break', n: 500 },
+  { id: 'construtor', ico: '🏠', name: 'Construtor', desc: 'Coloque 500 blocos.', ev: 'place', n: 500 },
+  { id: 'morri', ico: '💀', name: 'Tudo bem, acontece', desc: 'Morra pela primeira vez.', ev: 'die', n: 1 },
+  { id: 'viajante', ico: '🥾', name: 'Viajante', desc: 'Ande 1.000 blocos.', ev: 'dist', n: 1000 },
+  { id: 'maratona', ico: '🏃', name: 'Maratonista', desc: 'Ande 10.000 blocos.', ev: 'dist', n: 10000 },
+  { id: 'alto', ico: '🏔️', name: 'No topo', desc: 'Suba até o alto de uma montanha.', now: () => P[1] >= SEA + 40 },
+  { id: 'fundo', ico: '🕳️', name: 'Nas profundezas', desc: 'Desça até as camadas fundas.', now: () => P[1] <= 16 && P[1] > 1 },
+  { id: 'amigos', ico: '👥', name: 'Melhor com amigos', desc: 'Entre ou abra uma sala multijogador.', now: () => !!net.role },
+  { id: 'comando', ico: '⌨️', name: 'Comandante', desc: 'Use um comando no chat.', ev: 'cmd', n: 1, anyMode: true },
+  { id: 'skin', ico: '🎭', name: 'Com estilo', desc: 'Use uma skin sua.', now: () => !!mySkin, anyMode: true },
+  { id: 'conta', ico: '🪪', name: 'Identidade', desc: 'Entre com o Google e escolha seu nome.', now: () => !!(acct.user && acct.name), anyMode: true },
+  { id: 'veterano', ico: '⏳', name: 'Veterano', desc: 'Jogue por 30 minutos.', ev: 'sec', n: 1800 },
+];
+let achDone = store.get('ach', {}), achCnt = store.get('ach.c', {}), achQ = [], achShowing = false, achDirty = false;
+function achGrant(a) {
+  if (achDone[a.id]) return;
+  achDone[a.id] = Date.now(); store.set('ach', achDone); achQ.push(a); achNext();
+  if (!$('achScreen').hidden) renderAch();
+}
+function achNext() {
+  if (achShowing || !achQ.length) return;
+  const a = achQ.shift(); achShowing = true;
+  const t = $('achToast'); $('achToastIco').textContent = a.ico; $('achToastName').textContent = 'Conquista: ' + a.name; $('achToastDesc').textContent = a.desc;
+  t.hidden = false; requestAnimationFrame(() => t.classList.add('show'));
+  try { playSound('stone', 'place'); } catch (err) { /* sem som */ }
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => { t.hidden = true; achShowing = false; achNext(); }, 400); }, 3600);
+}
+function achCheck(a, onlyEv) {
+  if (achDone[a.id]) return;
+  if (!a.anyMode && gameMode === MODE_CREATIVE) return;
+  if (a.ev && onlyEv === a.ev && (achCnt[a.ev] | 0) >= a.n) achGrant(a);
+  else if (!onlyEv && (a.has && a.has() || a.now && a.now() || a.ev && (achCnt[a.ev] | 0) >= a.n)) achGrant(a);
+}
+function achEvt(ev, arg) {                                   // contador de eventos do jogo
+  if (gameMode === MODE_CREATIVE && ev !== 'cmd') return;
+  const add = (k, n = 1) => { achCnt[k] = (achCnt[k] | 0) + n; achDirty = true; for (const a of ACH) if (a.ev === k) achCheck(a, k); };
+  if (ev === 'kill') { add('kill'); if (arg && arg.T && arg.T.hostile) add('killH'); if (arg && arg.type === 'esqueleto') add('killEsq'); }
+  else add(ev);
+}
+let achLast = null, achTick = 0;
+setInterval(() => {                                          // 1x por segundo, só jogando
+  if (!(state === 'playing' || (!!net.role && !!currentWorld && state !== 'loading' && state !== 'title'))) { achLast = null; return; }
+  if (!inv) return;
+  if (state === 'playing' && gameMode !== MODE_CREATIVE) { achCnt.sec = (achCnt.sec | 0) + 1; achDirty = true; }
+  if (achLast) { const d = Math.hypot(P[0] - achLast[0], P[2] - achLast[2]); if (d < 20 && gameMode !== MODE_CREATIVE) { achCnt.dist = (achCnt.dist || 0) + d; achDirty = true; } }
+  achLast = [P[0], P[2]];
+  for (const a of ACH) achCheck(a, null);
+  if (achDirty && ++achTick % 5 === 0) { achDirty = false; store.set('ach.c', achCnt); }
+}, 1000);
+window.addEventListener('pagehide', () => { try { store.set('ach.c', achCnt); } catch (err) { /* ok */ } });
+function renderAch() {
+  const n = ACH.filter((a) => achDone[a.id]).length;
+  $('achSummary').textContent = `${n} de ${ACH.length} conquistas.` + (gameMode === MODE_CREATIVE && currentWorld ? ' No modo Criativo quase nada conta.' : '');
+  $('achList').innerHTML = ACH.map((a) => {
+    const done = !!achDone[a.id], cur = Math.floor(a.ev ? Math.min(achCnt[a.ev] | 0, a.n) : 0);
+    const prog = !done && a.ev && a.n > 1 ? `<div class="bar"><i style="width:${Math.round(100 * cur / a.n)}%"></i></div><small>${cur} / ${a.n}</small>` : '';
+    return `<div class="ach-row${done ? ' done' : ''}"><span class="ico">${a.ico}</span><span style="flex:1"><b>${esc(a.name)}</b><small>${esc(a.desc)}</small>${prog}</span>${done ? '<span>✔️</span>' : ''}</div>`;
+  }).join('');
+}
+// ---- Mods: registro pronto. Um mod chama Voxelia.registerMod({ id, name, version, author, description, enable(api), disable() }).
+const MODS = [], modsOn = store.get('mods.on', {});
+const modApi = { version: GAME_VERSION, toast: (t) => showBlockName(String(t)), chat: (t) => chatLine(String(t), null, true) };
+function modEnable(m, on) {
+  try { if (on) m.enable && m.enable(modApi); else m.disable && m.disable(); modsOn[m.id] = !!on; store.set('mods.on', modsOn); m.error = ''; }
+  catch (err) { m.error = String((err && err.message) || err); modsOn[m.id] = false; store.set('mods.on', modsOn); }
+  if (!$('modsScreen').hidden) renderMods();
+}
+window.Voxelia = { version: GAME_VERSION, registerMod(def) {
+  if (!def || typeof def.id !== 'string' || !/^[a-z0-9_-]{2,32}$/.test(def.id) || MODS.some((m) => m.id === def.id)) return false;
+  const m = { id: def.id, name: String(def.name || def.id).slice(0, 40), version: String(def.version || '1.0'), author: String(def.author || '').slice(0, 30), description: String(def.description || '').slice(0, 160), enable: def.enable, disable: def.disable, error: '' };
+  MODS.push(m); if (modsOn[m.id]) modEnable(m, true); if (!$('modsScreen').hidden) renderMods(); return true;
+} };
+function renderMods() {
+  $('modsNote').textContent = MODS.length ? `${MODS.length} mod(s) instalado(s). Mods mudam o jogo: ative só os que você confia.` : 'Nenhum mod instalado ainda. Os mods vão aparecer aqui quando existirem.';
+  $('modsList').innerHTML = '';
+  for (const m of MODS) {
+    const row = document.createElement('div'); row.className = 'mod-row';
+    row.innerHTML = `<span><b>${esc(m.name)}</b> <small>v${esc(m.version)}${m.author ? ' · ' + esc(m.author) : ''}</small><small style="display:block">${esc(m.description)}${m.error ? ' · Erro: ' + esc(m.error) : ''}</small></span>`;
+    const b = document.createElement('button'); b.className = 'btn small'; b.dataset.nolock = ''; b.textContent = modsOn[m.id] ? 'Desativar' : 'Ativar';
+    b.addEventListener('click', (e) => { e.stopPropagation(); modEnable(m, !modsOn[m.id]); });
+    row.append(b); $('modsList').append(row);
+  }
+}
+const goView = (v) => { if (state === 'title') titleView = v; else pauseView = v; refreshOverlay(); };
+const backView = () => { if (state === 'title') titleView = 'main'; else pauseView = 'main'; refreshOverlay(); };
+$('achBtn').addEventListener('click', (e) => { e.stopPropagation(); goView('ach'); });
+$('modsBtn').addEventListener('click', (e) => { e.stopPropagation(); goView('mods'); });
+$('pauseAchBtn').addEventListener('click', (e) => { e.stopPropagation(); goView('ach'); });
+$('pauseModsBtn').addEventListener('click', (e) => { e.stopPropagation(); goView('mods'); });
+$('achBackBtn').addEventListener('click', (e) => { e.stopPropagation(); backView(); });
+$('modsBackBtn').addEventListener('click', (e) => { e.stopPropagation(); backView(); });
 
 function frame(now) {
   requestAnimationFrame(frame);

@@ -55,3 +55,8 @@ As regras de segurança do banco estão no tutorial de configuração do Firebas
 - Se duas pessoas mexerem no mesmo pedaço muito longe do anfitrião ao mesmo tempo, vale a última mudança.
 
 O jogo todo está em `index.html`. O endereço antigo (`voxeliacomInventario.html`) redireciona para ele.
+
+## Conquistas e mods (v3.4)
+
+- **Conquistas:** 32 conquistas (madeira, ferro, diamante, combate, criação de animais, trocas, viagens, multijogador e mais). Um aviso aparece na tela ao ganhar. Ficam guardadas no aparelho e abrem pelo menu inicial ou pela pausa. No modo Criativo quase nada conta.
+- **Mods:** aba pronta e ainda vazia. Um mod se registra com `Voxelia.registerMod({ id, name, version, author, description, enable(api), disable() })` e pode ser ativado ou desativado na aba.
