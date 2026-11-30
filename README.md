@@ -64,3 +64,8 @@ O jogo todo está em `index.html`. O endereço antigo (`voxeliacomInventario.htm
 ## Lista de servidores (v3.4)
 
 Quem abre a sala (via Firebase) aparece sozinho na lista **Servidores abertos** da tela Multijogador, com nome do mundo, anfitrião, jogadores e modo. Os outros tocam em **Entrar**, sem digitar código. A entrada some quando a sala fecha ou o anfitrião cai, e é renovada a cada 30 s. No menu de pausa, o botão **Na lista de servidores** liga e desliga isso (a sala continua com o código). Exige a regra `lista` nas regras do Realtime Database (veja o tutorial).
+
+## Shader bonito e blocos distantes (v3.5)
+- **Shader bonito** (Opções): sombras com o tom do céu, sombras de nuvens passando (só no PC), névoa atmosférica que esquenta perto do sol, brilho do sol e ondas na água, cores mais vivas e vinheta suave.
+- **Blocos distantes suaves** (Opções): mipmaps + anisotropia, então os blocos de longe deixam de cintilar; as folhas não somem à distância.
+- Os dois podem ser desligados nas Opções se pesarem no aparelho.

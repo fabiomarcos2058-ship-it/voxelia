@@ -38,6 +38,8 @@
     text-shadow: 1px 0 0 #000, -1px 0 0 #000, 0 1px 0 #000, 0 -1px 0 #000; }
   body.creative #xpBar, body:not(.playing) #xpBar { display: none; }
   body.survivalish #blockname { bottom: calc(var(--slot) + 62px); }
+  #vignette { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .4s; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 58%, rgba(8,6,20,.3) 100%); }
+  body.fx #vignette { opacity: 1; }
   #hurtFx { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(255,0,0,0) 40%, rgba(200,0,0,.55)); }
   #hurtFx.on { animation: hurtAnim .45s ease-out; }
   @keyframes hurtAnim { 0% { opacity: 1; } 100% { opacity: 0; } }
@@ -525,6 +527,7 @@
   <div id="blockname"></div>
   <canvas id="stats" width="364" height="44"></canvas>
   <div id="xpBar"><i></i><span></span></div>
+  <div id="vignette"></div>
   <div id="hurtFx"></div>
   <div id="effects" hidden></div>
   <div id="heldInfo" hidden></div>
@@ -666,7 +669,7 @@
         <button class="btn" id="titleModeBtn" data-nolock>Controles: computador</button>
       </div>
       <p class="note" id="storageNote"></p>
-      <p class="note ver">Voxelia v3.4</p>
+      <p class="note ver">Voxelia v3.5</p>
       <div id="achToast" hidden><span class="ico" id="achToastIco"></span><span><b id="achToastName"></b><small id="achToastDesc"></small></span></div>
       <input type="file" id="importFile" accept=".json,application/json" hidden />
     </div>
@@ -769,6 +772,8 @@
           <button class="btn" id="partBtn" data-nolock>Partículas: todas</button>
           <button class="btn" id="smoothBtn" data-nolock>Iluminação suave: sim</button>
           <button class="btn" id="fogBtn" data-nolock>Névoa: sim</button>
+          <button class="btn" id="fxBtn" data-nolock>Shader bonito: sim</button>
+          <button class="btn" id="mipBtn" data-nolock>Blocos distantes suaves: sim</button>
           <button class="btn" id="bobBtn" data-nolock>Balanço da câmera: sim</button>
         </div>
       </div>
@@ -1060,6 +1065,7 @@ document.querySelectorAll('.device').forEach((btn) => {
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     controlMode = btn.dataset.mode;
+    if (typeof applyFx === "function") try { applyFx(); } catch (e) {}
     choosingDevice = false;
     deviceSel.hidden = true;
     document.body.classList.toggle('mobile', controlMode === 'mobile');
@@ -3189,7 +3195,7 @@ function buildChunkArrays(cx, cz) {
             vc += 4;
           }
         } else if (def.shape === 'door') {
-          const d = def.door, tk = 3 / 16, uvS = TILE_UV[def.tiles[2]], uvT = tileRect(def.tiles[2], 0, 0, 16, 3);
+          const d = def.door, tk = 3 / 16, uvS = TILE_UV[def.tiles[2]], uvT = tileRect(def.tiles[2], 0.02, 0.02, 15.98, 3);
           const sky = skyAt(x, y, z), blk = blkAt(x, y, z);
           // fechada: painel no meio da célula; aberta: girada 90° encostada na dobradiça
           if ((d.axis === 0) !== !!d.open) box(x, y, z, 0, 0, d.open ? 0 : 0.5 - tk / 2, 1, 1, d.open ? tk : 0.5 + tk / 2, uvS, uvT, sky, blk);
@@ -5239,6 +5245,9 @@ function pixelTex(source) {
   return tex;
 }
 const atlasTex = pixelTex(atlasCanvas);
+// V3.5: de longe o bloco é filtrado (mipmaps + anisotropia) em vez de cintilar. O atlas tem blocos de 16 px alinhados,
+// então cada nível de mipmap até o 4 continua separado por bloco; o shader ainda segura a amostra dentro do bloco.
+const MIN_MIP = THREE.LinearMipmapLinearFilter || 1008;
 
 // Iluminação por voxel no shader: a luz do sol/céu é multiplicada pela luz do céu do voxel
 // e a luz de blocos (tochas, lâmpadas) é somada com tom quente.
@@ -5247,30 +5256,84 @@ const VX_UNIFORMS = {
   uMinLight: { value: 0.035 },
 };
 const objLight = { value: new THREE.Vector3(1, 0, 1) };   // luz local do jogador (mão e personagem)
+const WATER_GLINT = '\n{ vec2 vxW1 = vWPos.xz * 0.8 + vec2(uFxTime * 0.6, uFxTime * 0.4); vec2 vxW2 = vWPos.xz * 1.7 - vec2(uFxTime * 0.5, -uFxTime * 0.7);\n' +
+  '  vec3 vxWn = normalize(vec3(sin(vxW1.x) * cos(vxW1.y * 0.8) * 0.5 + sin(vxW2.x * 1.3) * 0.25, 4.0, cos(vxW1.y) * 0.5 + sin(vxW2.y) * 0.25));\n' +
+  '  vec3 vxVw = normalize(cameraPosition - vWPos); vec3 vxRw = reflect(-vxVw, vxWn);\n' +
+  '  float vxTop = step(0.5, dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));\n' +
+  '  float vxSp = pow(max(dot(vxRw, normalize(uSunDirW)), 0.0), 160.0) * 5.0 + pow(max(dot(vxRw, normalize(uSunDirW)), 0.0), 16.0) * 0.25;\n' +
+  '  outgoingLight += uSunCol * vxSp * vxTop * uDay * max(vxL.x, 0.0); }\n';
 const WATER_FRESNEL = 'float fres = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 3.0);\n' +
   'outgoingLight = mix(outgoingLight, uRefl * max(vxL.x, 0.15), fres * 0.5);\n' +
   'diffuseColor.a = mix(diffuseColor.a, 0.96, fres * 0.6);';
+const VXF = { mip: true, fx: true, cloud: true };            // V3.5: o que está ligado (opções: Shader bonito / Blocos distantes suaves)
+const VX_MATS = [];                                           // materiais que precisam recompilar quando as opções mudam
+const FX_U = {
+  uSunDirW: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 0.95, 0.8) }, uSkyCol: { value: new THREE.Color(0.6, 0.75, 1) },
+  uDay: { value: 1 }, uCloud: { value: 1 }, uFxTime: { value: 0 },
+};
+const VX_NOISE = 'float vxHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }\n' +
+  'float vxNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);\n' +
+  '  return mix(mix(vxHash(i), vxHash(i + vec2(1.0, 0.0)), f.x), mix(vxHash(i + vec2(0.0, 1.0)), vxHash(i + vec2(1.0, 1.0)), f.x), f.y); }\n';
+// amostra do atlas: coordenada presa ao miolo do bloco (meio pixel do nível de mipmap) e filtro com derivadas
+const VX_MAP = '#ifdef USE_MAP\n' +
+  'vec2 vxAtl = vec2(float(' + ATLAS_W + '), float(' + ATLAS_H + '));\n' +
+  'vec2 vxPx = vMapUv * vxAtl;\n' +
+  'vec2 vxDx = dFdx(vxPx), vxDy = dFdy(vxPx);\n' +
+  'float vxLod = 0.5 * log2(max(max(dot(vxDx, vxDx), dot(vxDy, vxDy)), 1e-8));\n' +
+  'vec2 vxOrg = floor(vxPx / 16.0) * 16.0;\n' +
+  'float vxM = 0.5 * exp2(clamp(vxLod, 0.0, 4.0));\n' +
+  'vec2 vxQ = clamp(vxPx, vxOrg + vxM, vxOrg + 16.0 - vxM);\n' +
+  'vec4 sampledDiffuseColor = textureGrad(map, vxQ / vxAtl, vxDx / vxAtl, vxDy / vxAtl);\n' +
+  '#ifdef USE_ALPHATEST\n' +
+  'sampledDiffuseColor.a = clamp((sampledDiffuseColor.a - 0.5) / max(fwidth(sampledDiffuseColor.a), 0.0001) + 0.5, 0.0, 1.0);\n' +   // folhas não somem de longe
+  '#endif\n' +
+  'diffuseColor *= sampledDiffuseColor;\n' +
+  '#endif';
+const VX_GRADE = '{ float vxLum = dot(outgoingLight, vec3(0.299, 0.587, 0.114));\n' +
+  '  outgoingLight = max(mix(vec3(vxLum), outgoingLight, 1.15), 0.0);\n' +                     // cores mais vivas
+  '  outgoingLight += outgoingLight * outgoingLight * 0.07 * uDay; }\n';                        // brilho suave nas partes claras
+// névoa com cor do ar: perto do sol o horizonte esquenta (luz espalhada), e a curva é mais suave
+const VX_FOG = '#ifdef USE_FOG\n' +
+  'float vxFf = smoothstep(fogNear, fogFar, vFogDepth); vxFf = vxFf * vxFf * (3.0 - 2.0 * vxFf);\n' +
+  'vec3 vxVd = normalize(vWPos - cameraPosition);\n' +
+  'float vxSg = pow(max(dot(vxVd, normalize(uSunDirW)), 0.0), 5.0);\n' +
+  'vec3 vxFc = fogColor + vec3(1.0, 0.82, 0.55) * vxSg * 0.26 * vxFf * (1.0 - 0.5 * vxFf) * uDay;\n' +
+  'gl_FragColor.rgb = mix(gl_FragColor.rgb, vxFc, vxFf);\n' +
+  '#endif';
 function patchVoxelLighting(material, fromAttribute, lightU = null) {
+  if (fromAttribute || material.map === atlasTex) VX_MATS.push(material);
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uBlockLightColor = VX_UNIFORMS.uBlockLightColor;
     shader.uniforms.uMinLight = VX_UNIFORMS.uMinLight;
+    const fx = fromAttribute && VXF.fx, mip = VXF.mip && material.map === atlasTex;
     if (fromAttribute) {
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 aLight;\nvarying vec3 vLight;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLight = aLight;');
+        .replace('#include <common>', '#include <common>\nattribute vec3 aLight;\nvarying vec3 vLight;' + (fx ? '\nvarying vec3 vWPos;' : ''))
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLight = aLight;' + (fx ? '\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;' : ''));
     } else {
       shader.uniforms.uObjLight = lightU || objLight;   // U10: criaturas têm a luz do próprio lugar
     }
+    if (fx) for (const k of ['uSunDirW', 'uSunCol', 'uSkyCol', 'uDay', 'uCloud', 'uFxTime']) shader.uniforms[k] = FX_U[k];
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uBlockLightColor;\nuniform float uMinLight;\n' +
-        (fromAttribute ? 'varying vec3 vLight;' : 'uniform vec3 uObjLight;'))
+        (fromAttribute ? 'varying vec3 vLight;' : 'uniform vec3 uObjLight;') +
+        (fx ? '\nvarying vec3 vWPos;\nuniform vec3 uSunDirW;\nuniform vec3 uSunCol;\nuniform vec3 uSkyCol;\nuniform float uDay;\nuniform float uCloud;\nuniform float uFxTime;\n' + VX_NOISE : ''))
       .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 vxL = ' + (fromAttribute ? 'vLight' : 'uObjLight') + ';\ndiffuseColor.rgb *= vxL.z;')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' +
         'reflectedLight.directDiffuse *= vxL.x;\n' +
         'reflectedLight.indirectDiffuse *= vxL.x;\n' +
+        (fx ? 'reflectedLight.indirectDiffuse *= mix(vec3(1.0), uSkyCol * 1.7, 0.22 * vxL.x);\n' +                           // sombra com o tom do céu
+          '#ifdef VX_CLOUD\n{ vec2 vxCp = vWPos.xz * 0.018 + vec2(uFxTime * 0.012, uFxTime * 0.006);\n' +                   // sombras de nuvens passando
+          '  float vxCn = vxNoise(vxCp) * 0.65 + vxNoise(vxCp * 2.3 + 7.0) * 0.35;\n' +
+          '  reflectedLight.directDiffuse *= 1.0 - 0.3 * smoothstep(0.42, 0.7, vxCn) * uDay * uCloud; }\n#endif\n' : '') +
         'reflectedLight.indirectDiffuse += diffuseColor.rgb * (uBlockLightColor * vxL.y + vec3(uMinLight));');
+    if (mip) shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', VX_MAP);
+    if (fx) shader.fragmentShader = shader.fragmentShader
+      .replace('#include <opaque_fragment>', VX_GRADE + '#include <opaque_fragment>')
+      .replace('#include <fog_fragment>', VX_FOG);
+    if (fx && VXF.cloud) shader.fragmentShader = '#define VX_CLOUD\n' + shader.fragmentShader;
   };
-  material.customProgramCacheKey = () => (fromAttribute ? 'voxel-light-attr' : 'voxel-light-uniform');
+  material.customProgramCacheKey = () => (fromAttribute ? 'voxel-light-attr' : 'voxel-light-uniform') + (VXF.mip ? 'M' : '') + (VXF.fx ? 'F' : '') + (VXF.cloud ? 'C' : '');
   return material;
 }
 const blockMat = patchVoxelLighting(new THREE.MeshLambertMaterial({ map: atlasTex, alphaTest: 0.5, vertexColors: true }), true);
@@ -5304,9 +5367,9 @@ const waterMat = patchVoxelLighting(new THREE.MeshLambertMaterial({ map: waterTe
     shader.fragmentShader = shader.fragmentShader
       .replace('uniform float uMinLight;', 'uniform float uMinLight;\nuniform vec3 uRefl;\nuniform float uTime;')
       .replace('#include <map_fragment>', 'vec4 wA = texture2D(map, vMapUv + vec2(uTime * 0.045, uTime * 0.03));\nvec4 wB = texture2D(map, vMapUv * 0.73 + vec2(-uTime * 0.03, uTime * 0.05));\ndiffuseColor *= vec4(mix(wA.rgb, wB.rgb, 0.5) * (0.96 + 0.08 * wA.r * wB.r), 1.0);')
-      .replace('#include <opaque_fragment>', WATER_FRESNEL + '\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', WATER_FRESNEL + (VXF.fx ? WATER_GLINT : '') + '\n#include <opaque_fragment>');
   };
-  waterMat.customProgramCacheKey = () => 'voxel-water';
+  waterMat.customProgramCacheKey = () => 'voxel-water' + (VXF.mip ? 'M' : '') + (VXF.fx ? 'F' : '') + (VXF.cloud ? 'C' : '');
 }
 
 // Cúpula do céu com gradiente e brilho do sol
@@ -6862,7 +6925,7 @@ const OPT = Object.assign({ fov: 75, quality: 'fancy', particles: 2, smooth: tru
   const num = (v, a, b, d) => (v !== null && v !== '' && Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : d);
   OPT.fov = num(OPT.fov, 50, 110, 75); OPT.particles = Math.round(num(OPT.particles, 0, 2, 2));
   OPT.master = num(OPT.master, 0, 100, 80); OPT.sfx = num(OPT.sfx, 0, 100, 100);
-  for (const k of ['smooth', 'fog', 'ambience', 'bob', 'info']) OPT[k] = OPT[k] !== false;
+  for (const k of ['smooth', 'fog', 'ambience', 'bob', 'info', 'fx', 'mip']) OPT[k] = OPT[k] !== false;
   for (const k of ['reduceMotion', 'bigText', 'captions']) OPT[k] = OPT[k] === true;                         // U15
   OPT.music = num(OPT.music, 0, 100, 50); OPT.bright = num(OPT.bright, 0, 100, 0); OPT.uiScale = num(OPT.uiScale, 70, 140, 100);
   OPT.shadowD = Math.round(num(OPT.shadowD, 0, 3, 2)); OPT.shadowM = Math.round(num(OPT.shadowM, 0, 3, 0)); OPT.crosshair = Math.round(num(OPT.crosshair, 0, 2, 0));
@@ -7161,6 +7224,16 @@ function applyQuality() {
   renderer.setPixelRatio(fancy ? Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.5) : 1);
   renderer.setSize(window.innerWidth, window.innerHeight);
 }
+function applyFx() {                                          // V3.5: liga/desliga shader e filtro de longe
+  VXF.fx = OPT.fx !== false; VXF.mip = OPT.mip !== false; VXF.cloud = VXF.fx && controlMode !== 'mobile';
+  atlasTex.minFilter = VXF.mip ? MIN_MIP : THREE.NearestFilter;
+  atlasTex.generateMipmaps = VXF.mip;
+  const mx = renderer.capabilities && renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1;
+  atlasTex.anisotropy = VXF.mip ? Math.max(1, Math.min(controlMode === 'mobile' ? 4 : 8, mx)) : 1;
+  atlasTex.needsUpdate = true;
+  for (const m of VX_MATS) m.needsUpdate = true;
+  document.body.classList.toggle('fx', VXF.fx);
+}
 function remeshAll() { for (let sl = 0; sl < SLOTS; sl++) if (chunkState[sl] === 2) rebuildQueue.add(chunkKey(slotCX[sl], slotCZ[sl])); }
 function refreshOptions() {
   $('fovRange').value = String(OPT.fov); $('fovVal').textContent = String(OPT.fov);
@@ -7168,6 +7241,8 @@ function refreshOptions() {
   $('partBtn').textContent = `Partículas: ${PART_NAMES[OPT.particles | 0]}`;
   $('smoothBtn').textContent = `Iluminação suave: ${OPT.smooth ? 'sim' : 'não'}`;
   $('fogBtn').textContent = `Névoa: ${OPT.fog ? 'sim' : 'não'}`;
+  $('fxBtn').textContent = `Shader bonito: ${OPT.fx ? 'sim' : 'não'}`;
+  $('mipBtn').textContent = `Blocos distantes suaves: ${OPT.mip ? 'sim' : 'não'}`;
   $('bobBtn').textContent = `Balanço da câmera: ${OPT.bob ? 'sim' : 'não'}`;
   $('volRange').value = String(OPT.master); $('volVal').textContent = OPT.master + '%';
   $('sfxRange').value = String(OPT.sfx); $('sfxVal').textContent = OPT.sfx + '%';
@@ -7208,6 +7283,9 @@ $('qualityBtn').addEventListener('click', (e) => { e.stopPropagation(); OPT.qual
 $('partBtn').addEventListener('click', (e) => { e.stopPropagation(); OPT.particles = ((OPT.particles | 0) + 2) % 3; saveOptions(); refreshOptions(); });
 $('smoothBtn').addEventListener('click', (e) => { e.stopPropagation(); OPT.smooth = !OPT.smooth; MESH_SMOOTH = OPT.smooth; remeshAll(); saveOptions(); refreshOptions(); });
 $('fogBtn').addEventListener('click', (e) => { e.stopPropagation(); OPT.fog = !OPT.fog; saveOptions(); refreshOptions(); });
+$('fxBtn').addEventListener('click', (e) => { e.stopPropagation(); OPT.fx = !OPT.fx; saveOptions(); applyFx(); refreshOptions(); });
+$('mipBtn').addEventListener('click', (e) => { e.stopPropagation(); OPT.mip = !OPT.mip; saveOptions(); applyFx(); refreshOptions(); });
+applyFx();
 $('bobBtn').addEventListener('click', (e) => { e.stopPropagation(); OPT.bob = !OPT.bob; saveOptions(); refreshOptions(); });
 $('volRange').addEventListener('input', (e) => { OPT.master = clamp(Number(e.target.value) | 0, 0, 100); $('volVal').textContent = OPT.master + '%'; applyVolume(); saveOptions(); });
 $('sfxRange').addEventListener('input', (e) => { OPT.sfx = clamp(Number(e.target.value) | 0, 0, 100); $('sfxVal').textContent = OPT.sfx + '%'; applyVolume(); saveOptions(); });
@@ -9737,6 +9815,11 @@ function updateSky(dt, advance) {
     skyUniforms.topColor.value.lerp(COL.stormTop, wd * 0.85); skyUniforms.horizonColor.value.lerp(COL.stormHor, wd * 0.85);
     if (fl) { skyUniforms.topColor.value.lerp(COL.flash, 0.6); skyUniforms.horizonColor.value.lerp(COL.flash, 0.6); }
     skyUniforms.glowStrength.value *= 1 - wd; }
+  { const wdf = weatherDark();                                                  // V3.5: dados do shader bonito
+    FX_U.uSunDirW.value.copy(sunDir);
+    FX_U.uSunCol.value.copy(sunLight.color).multiplyScalar(Math.min(1.2, 0.06 + sunLight.intensity / 2.6));
+    FX_U.uSkyCol.value.copy(skyUniforms.horizonColor.value).lerp(skyUniforms.topColor.value, 0.4);
+    FX_U.uDay.value = dayF * (1 - 0.85 * wdf); }
   hemi.color.copy(COL.hemiNight).lerp(COL.hemiDay, dayF);
   hemi.groundColor.copy(COL.groundNight).lerp(COL.groundDay, dayF);
   starMat.opacity = 1 - smoothstep(-0.28, 0.02, elev);
@@ -10234,7 +10317,7 @@ function updatePanorama(dt) {
 // apresenta os aparelhos um ao outro). O mundo dos amigos é gerado pela mesma semente e recebe do
 // anfitrião só os chunks alterados. Mensagens: objetos pequenos { t: tipo, ... }.
 // =====================================================================
-const NET_VERSION = 1, GAME_VERSION = 'v3.4', NET_MAX = 8;
+const NET_VERSION = 1, GAME_VERSION = 'v3.5', NET_MAX = 8;
 const NET_LIB = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';
 const ROOM_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PCOLORS = ['#c47c2c', '#3a7bd5', '#d04848', '#4caf50', '#9c5bd0', '#e0c040', '#30b0b0', '#e07ab0'];
@@ -12246,6 +12329,7 @@ function frame(now) {
     if (flowTimer >= 0.2) { flowTimer = 0; runFlow(controlMode === 'mobile' ? 48 : 96); }
   }
   WATER_U.uTime.value = (WATER_U.uTime.value + dt) % 1000;
+  FX_U.uFxTime.value = (FX_U.uFxTime.value + dt) % 20000;
   waterTex.offset.x = (waterTex.offset.x + dt * 0.06) % 1;
   waterTex.offset.y = (waterTex.offset.y + dt * 0.025) % 1;
   updateDrops(dt);
